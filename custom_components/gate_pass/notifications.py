@@ -19,6 +19,63 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _use_message(label: str, outcome: str | None, confirmed: bool, german: bool) -> str:
+    """Describe the observed result without turning a command into a success."""
+    if outcome is None or outcome == "command_sent":
+        detail = (
+            "Befehl gesendet. Torbewegung wurde nicht überprüft."
+            if german
+            else "Command sent. Gate movement was not checked."
+        )
+    elif confirmed and outcome in ("motion_confirmed", "opened", "closed"):
+        details = {
+            "motion_confirmed": ("Torbewegung bestätigt.", "Gate movement confirmed."),
+            "opened": ("Tor vollständig geöffnet.", "Gate fully open."),
+            "closed": ("Tor vollständig geschlossen.", "Gate fully closed."),
+        }
+        detail = details[outcome][0 if german else 1]
+    else:
+        details = {
+            "target_unconfirmed": (
+                "Zielendlage nicht bestätigt.",
+                "Target position not confirmed.",
+            ),
+            "movement_unconfirmed": (
+                "Keine Torbewegung bestätigt.",
+                "No gate movement confirmed.",
+            ),
+            "feedback_unavailable": (
+                "Rückmeldung nicht verfügbar; Fahrtabschluss unbestätigt.",
+                "Feedback unavailable; completion not confirmed.",
+            ),
+            "feedback_inconsistent": (
+                "Rückmeldung widersprüchlich; Fahrtabschluss unbestätigt.",
+                "Feedback inconsistent; completion not confirmed.",
+            ),
+            "action_failed": (
+                "Home-Assistant-Aktion meldete einen Fehler; Fahrtabschluss unbestätigt.",
+                "Home Assistant action reported an error; completion not confirmed.",
+            ),
+            "service_timeout": (
+                "Home-Assistant-Aktion hat nicht rechtzeitig geantwortet; Fahrtabschluss unbestätigt.",
+                "Home Assistant action timed out; completion not confirmed.",
+            ),
+            "cancelled": (
+                "Prüfung abgebrochen; Fahrtabschluss unbestätigt.",
+                "Verification cancelled; completion not confirmed.",
+            ),
+        }
+        detail = details.get(
+            outcome, ("Torreaktion unbestätigt.", "Gate response not confirmed.")
+        )[0 if german else 1]
+        if confirmed:
+            detail = (
+                "Torbewegung bestätigt. " if german else "Gate movement confirmed. "
+            ) + detail
+        detail += " Bitte Tor prüfen." if german else " Please check the gate."
+    return f'"{label}": {detail}'
+
+
 async def async_send_notification(
     hass: HomeAssistant,
     config: dict[str, Any],
@@ -26,6 +83,8 @@ async def async_send_notification(
     *,
     label: str = "",
     count: int | None = None,
+    outcome: str | None = None,
+    confirmed: bool = False,
 ) -> None:
     """Send one configured lifecycle notification without affecting pass actions."""
     enabled_events = config.get(CONF_NOTIFICATION_EVENTS, DEFAULT_NOTIFICATION_EVENTS)
@@ -61,11 +120,7 @@ async def async_send_notification(
             else f'Pass "{label}" was revoked.'
         )
     else:
-        message = (
-            f'"{label}" hat den Zugang erfolgreich verwendet.'
-            if german
-            else f'"{label}" successfully used the access link.'
-        )
+        message = _use_message(label, outcome, confirmed, german)
 
     async def _async_send_one(notification_service: str) -> None:
         domain, _, service = str(notification_service).partition(".")

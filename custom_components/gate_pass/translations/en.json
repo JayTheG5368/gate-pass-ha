@@ -30,7 +30,33 @@
           "creator_allow_unlimited_uses": "When disabled, selected non-administrators cannot create links with unlimited uses.",
           "expose_last_used_label": "Disabled by default. Enabling it makes the last pass name visible to every user who can read the sensor.",
           "notification_services": "Select one or more devices. Unlisted classic notify.* services can be entered manually.",
-          "notification_events": "Choose which pass lifecycle events should notify you."
+          "notification_events": "Choose which events should notify you. Access attempt reports whether the command was sent, movement was confirmed, or feedback remained unconfirmed."
+        }
+      },
+      "feedback": {
+        "title": "Confirm the gate response (optional)",
+        "description": "Use hardware sensors that report the actual gate state. Leave all three sensors empty to confirm only that a command was sent. A relay state, button timestamp, or optimistic state is not physical feedback.",
+        "data": {
+          "movement_entity_id": "Movement sensor (optional)",
+          "movement_active_state": "Movement sensor active state",
+          "open_entity_id": "Fully open contact (optional)",
+          "open_active_state": "Open contact active state",
+          "closed_entity_id": "Fully closed contact (optional)",
+          "closed_active_state": "Closed contact active state",
+          "feedback_goal": "Expected response",
+          "movement_timeout": "Time allowed for movement to start (seconds)",
+          "travel_timeout": "Time allowed to reach the end position (seconds)"
+        },
+        "data_description": {
+          "movement_entity_id": "A new inactive-to-active transition confirms movement. An already moving gate blocks another command. This sensor is required when feedback is enabled.",
+          "movement_active_state": "Raw Home Assistant state meaning the gate is moving: on or off, independently of its translated display label.",
+          "open_entity_id": "Select both end contacts together. Both are required when confirming fully open or fully closed.",
+          "open_active_state": "Raw state meaning the gate is fully open.",
+          "closed_entity_id": "The opposite end contact must be inactive before an end position is confirmed.",
+          "closed_active_state": "Raw state meaning the gate is fully closed.",
+          "feedback_goal": "Choose the goal intended by the configured action. Movement alone confirms no direction. Open/closed requires new movement, the target contact active, the opposite contact inactive, and movement stopped. This setting does not change the action sent.",
+          "movement_timeout": "Maximum wait after sending the command for a new movement signal (1–120 seconds). The command is never repeated automatically.",
+          "travel_timeout": "Additional wait after movement is confirmed for the requested end position (1–600 seconds). Adjust to the measured gate travel time. Unused for movement-only confirmation."
         }
       },
       "action": {
@@ -51,6 +77,13 @@
       "invalid_service": "The action must use the domain.service format.",
       "domain_mismatch": "The entity and action must use the same domain.",
       "no_compatible_service": "No compatible entity-only action is currently available for this entity.",
+      "invalid_feedback_entity": "Select a binary_sensor entity reporting the physical gate state.",
+      "invalid_feedback_state": "Select the raw state on or off.",
+      "invalid_feedback_goal": "Select movement, fully open, or fully closed.",
+      "invalid_feedback_timeout": "Enter 1–120 seconds for movement or 1–600 seconds for travel.",
+      "duplicate_feedback_entities": "Use different entities for movement, open, closed, and the controlled actuator.",
+      "feedback_endpoints_required": "Select both open and closed contacts together. Both are required for an end-position goal.",
+      "feedback_movement_required": "Select a movement sensor, or clear all sensors and select movement-only confirmation to disable feedback.",
       "invalid_config": "Check the submitted values."
     }
   },
@@ -84,7 +117,33 @@
           "creator_allow_unlimited_uses": "When disabled, selected non-administrators cannot create links with unlimited uses.",
           "expose_last_used_label": "Disabled by default. Enabling it makes the last pass name visible to every user who can read the sensor.",
           "notification_services": "Select one or more devices. Unlisted classic notify.* services can be entered manually.",
-          "notification_events": "Choose which pass lifecycle events should notify you."
+          "notification_events": "Choose which events should notify you. Access attempt reports whether the command was sent, movement was confirmed, or feedback remained unconfirmed."
+        }
+      },
+      "feedback": {
+        "title": "Confirm the gate response (optional)",
+        "description": "Use hardware sensors that report the actual gate state. Leave all three sensors empty to confirm only that a command was sent. A relay state, button timestamp, or optimistic state is not physical feedback.",
+        "data": {
+          "movement_entity_id": "Movement sensor (optional)",
+          "movement_active_state": "Movement sensor active state",
+          "open_entity_id": "Fully open contact (optional)",
+          "open_active_state": "Open contact active state",
+          "closed_entity_id": "Fully closed contact (optional)",
+          "closed_active_state": "Closed contact active state",
+          "feedback_goal": "Expected response",
+          "movement_timeout": "Time allowed for movement to start (seconds)",
+          "travel_timeout": "Time allowed to reach the end position (seconds)"
+        },
+        "data_description": {
+          "movement_entity_id": "A new inactive-to-active transition confirms movement. An already moving gate blocks another command. This sensor is required when feedback is enabled.",
+          "movement_active_state": "Raw Home Assistant state meaning the gate is moving: on or off, independently of its translated display label.",
+          "open_entity_id": "Select both end contacts together. Both are required when confirming fully open or fully closed.",
+          "open_active_state": "Raw state meaning the gate is fully open.",
+          "closed_entity_id": "The opposite end contact must be inactive before an end position is confirmed.",
+          "closed_active_state": "Raw state meaning the gate is fully closed.",
+          "feedback_goal": "Choose the goal intended by the configured action. Movement alone confirms no direction. Open/closed requires new movement, the target contact active, the opposite contact inactive, and movement stopped. This setting does not change the action sent.",
+          "movement_timeout": "Maximum wait after sending the command for a new movement signal (1–120 seconds). The command is never repeated automatically.",
+          "travel_timeout": "Additional wait after movement is confirmed for the requested end position (1–600 seconds). Adjust to the measured gate travel time. Unused for movement-only confirmation."
         }
       },
       "action": {
@@ -105,6 +164,13 @@
       "invalid_service": "The action must use the domain.service format.",
       "domain_mismatch": "The entity and action must use the same domain.",
       "no_compatible_service": "No compatible entity-only action is currently available for this entity.",
+      "invalid_feedback_entity": "Select a binary_sensor entity reporting the physical gate state.",
+      "invalid_feedback_state": "Select the raw state on or off.",
+      "invalid_feedback_goal": "Select movement, fully open, or fully closed.",
+      "invalid_feedback_timeout": "Enter 1–120 seconds for movement or 1–600 seconds for travel.",
+      "duplicate_feedback_entities": "Use different entities for movement, open, closed, and the controlled actuator.",
+      "feedback_endpoints_required": "Select both open and closed contacts together. Both are required for an end-position goal.",
+      "feedback_movement_required": "Select a movement sensor, or clear all sensors and select movement-only confirmation to disable feedback.",
       "invalid_config": "Check the submitted values."
     }
   },

@@ -50,3 +50,28 @@ sensor entity.
 Gate Pass HA does not provide identity verification, an internal firewall, or
 network-level rate limiting. Those controls belong at the reverse proxy and
 network layers.
+
+## Physical feedback and ambiguous attempts
+
+The optional movement/end-contact checks require hardware-backed sensors. They
+are not a substitute for the gate controller's obstruction detection or physical
+interlocks. Command-derived, optimistic states do not establish that the gate
+moved. A matching external remote-control action cannot be distinguished without
+a device-provided command identifier.
+
+No unconfirmed result triggers an automatic retry. Dispatched attempts without
+a completed confirmation, service timeouts, and shutdown cancellations consume
+one use conservatively. An already moving gate blocks another monitored command;
+entries sharing an actuator or feedback channel share a lock, even on different
+ports. An explicit service error with no observed motion retains the existing
+reservation-release behavior; a later error after confirmed movement consumes
+the attempt.
+
+The result endpoint authenticates the original pass ID, secret, access point,
+and random operation ID. It can return that attempt after the pass is exhausted
+or revoked, but cannot authorize another command. Results expire after five
+minutes and expose no entity IDs or stored credential hashes.
+
+Keep Home Assistant current: the host supplies the integration's runtime
+aiohttp version. Updating `requirements-dev.txt` only updates the test
+environment and does not patch the installed Home Assistant server.

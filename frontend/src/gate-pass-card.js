@@ -56,6 +56,18 @@ const TEXT = {
     clearActivityError: 'Verlauf konnte nicht gelöscht werden.',
     activityCreated: 'Zugang erstellt', activityUsed: 'Zugang verwendet',
     activityRevoked: 'Zugang widerrufen', activityUnknown: 'Aktivität',
+    activitySent: 'Befehl gesendet, Bewegung nicht überprüft',
+    activityPartial: 'Bewegung bestätigt, Abschluss unbestätigt',
+    activityUnconfirmed: 'Torreaktion unbestätigt',
+    activityMotionConfirmed: 'Torbewegung bestätigt',
+    activityOpened: 'Tor vollständig geöffnet', activityClosed: 'Tor vollständig geschlossen',
+    activityTargetUnconfirmed: 'Zielendlage nicht bestätigt',
+    activityMovementUnconfirmed: 'Keine Torbewegung bestätigt',
+    activityFeedbackUnavailable: 'Rückmeldung nicht verfügbar, Abschluss unbestätigt',
+    activityFeedbackInconsistent: 'Rückmeldung widersprüchlich, Abschluss unbestätigt',
+    activityActionFailed: 'Aktion meldete Fehler, Abschluss unbestätigt',
+    activityServiceTimeout: 'Aktion ohne rechtzeitige Antwort, Abschluss unbestätigt',
+    activityVerificationCancelled: 'Prüfung abgebrochen, Abschluss unbestätigt',
     accessPoint: 'Zugangspunkt', chooseInCard: 'In der Karte auswählen',
     presets: 'Schnellvorlagen', exportActivity: 'CSV exportieren',
     exportError: 'CSV-Export konnte nicht erstellt werden.',
@@ -88,6 +100,18 @@ const TEXT = {
     clearActivityError: 'Activity could not be cleared.',
     activityCreated: 'Pass created', activityUsed: 'Pass used',
     activityRevoked: 'Pass revoked', activityUnknown: 'Activity',
+    activitySent: 'Command sent, movement not checked',
+    activityPartial: 'Movement confirmed, completion unconfirmed',
+    activityUnconfirmed: 'Gate response unconfirmed',
+    activityMotionConfirmed: 'Gate movement confirmed',
+    activityOpened: 'Gate fully open', activityClosed: 'Gate fully closed',
+    activityTargetUnconfirmed: 'Target position not confirmed',
+    activityMovementUnconfirmed: 'No gate movement confirmed',
+    activityFeedbackUnavailable: 'Feedback unavailable, completion unconfirmed',
+    activityFeedbackInconsistent: 'Feedback inconsistent, completion unconfirmed',
+    activityActionFailed: 'Action reported an error, completion unconfirmed',
+    activityServiceTimeout: 'Action timed out, completion unconfirmed',
+    activityVerificationCancelled: 'Verification cancelled, completion unconfirmed',
     accessPoint: 'Access point', chooseInCard: 'Choose in card',
     presets: 'Quick presets', exportActivity: 'Export CSV',
     exportError: 'CSV export could not be created.',
@@ -236,7 +260,7 @@ class GatePassCard extends LitElement {
   async _subscribe() {
     if (!this._hass?.connection || this._eventUnsubs.length) return;
     try {
-      for (const event of ['gate_pass_created', 'gate_pass_revoked', 'gate_pass_used', 'gate_pass_activity_cleared']) {
+      for (const event of ['gate_pass_created', 'gate_pass_revoked', 'gate_pass_used', 'gate_pass_attempted', 'gate_pass_activity_cleared']) {
         const unsubscribe = await this._hass.connection.subscribeEvents((message) => {
           const entryId = message?.data?.config_entry_id;
           if (!entryId || entryId === this._selectedAccessPoint) this._refresh();
@@ -730,23 +754,55 @@ class GatePassCard extends LitElement {
     `;
   }
 
-  _renderActivity(item, t) {
+  _activityLabel(item, t) {
     const eventLabels = {
       created: t.activityCreated,
       used: t.activityUsed,
       revoked: t.activityRevoked,
+      command_sent: t.activitySent,
+      partial: t.activityPartial,
+      unconfirmed: t.activityUnconfirmed,
     };
+    const outcomeLabels = {
+      command_sent: t.activitySent,
+      target_unconfirmed: t.activityTargetUnconfirmed,
+      movement_unconfirmed: t.activityMovementUnconfirmed,
+      feedback_unavailable: t.activityFeedbackUnavailable,
+      feedback_inconsistent: t.activityFeedbackInconsistent,
+      action_failed: t.activityActionFailed,
+      service_timeout: t.activityServiceTimeout,
+      cancelled: t.activityVerificationCancelled,
+    };
+    if (item.confirmed === true) {
+      outcomeLabels.motion_confirmed = t.activityMotionConfirmed;
+      if (item.completed === true) {
+        outcomeLabels.opened = t.activityOpened;
+        outcomeLabels.closed = t.activityClosed;
+      }
+    }
+    const detail = outcomeLabels[item.outcome];
+    if (detail && ['used', 'partial', 'unconfirmed', 'command_sent'].includes(item.event_type)) {
+      return item.confirmed === true && item.completed !== true && item.outcome !== 'motion_confirmed'
+        ? `${t.activityMotionConfirmed} · ${detail}` : detail;
+    }
+    return eventLabels[item.event_type] || t.activityUnknown;
+  }
+
+  _renderActivity(item, t) {
     const eventIcons = {
       created: 'mdi:ticket-plus-outline',
-      used: 'mdi:door-open',
+      used: 'mdi:check-circle-outline',
       revoked: 'mdi:ticket-remove-outline',
+      command_sent: 'mdi:send-outline',
+      partial: 'mdi:progress-alert',
+      unconfirmed: 'mdi:alert-circle-outline',
     };
     const occurredAt = new Date(item.occurred_at);
     const time = Number.isNaN(occurredAt.getTime()) ? '' : occurredAt.toLocaleString();
     return html`
       <div class="activity-row">
         <div class="pass-icon"><ha-icon icon=${eventIcons[item.event_type] || 'mdi:history'}></ha-icon></div>
-        <div class="pass-info"><strong>${item.label}</strong><span>${eventLabels[item.event_type] || t.activityUnknown}${time ? ` · ${time}` : ''}</span></div>
+        <div class="pass-info"><strong>${item.label}</strong><span>${this._activityLabel(item, t)}${time ? ` · ${time}` : ''}</span></div>
       </div>
     `;
   }

@@ -224,6 +224,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "pass_id",
             "use_count",
             "max_uses",
+            "outcome",
+            "confirmed",
+            "completed",
         )
         writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
@@ -418,6 +421,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     server_locks: dict[int, asyncio.Lock] = domain_data.get(DATA_SERVER_LOCKS, {})
     server_lock = server_locks.setdefault(port, asyncio.Lock())
     async with server_lock:
+        await runtime.server.async_cancel_operations(entry.entry_id)
         await runtime.manager.async_shutdown()
         runtime.server.unregister(entry.entry_id)
         if runtime.server.empty:
