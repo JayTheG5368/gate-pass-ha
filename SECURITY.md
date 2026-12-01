@@ -51,6 +51,27 @@ Gate Pass HA does not provide identity verification, an internal firewall, or
 network-level rate limiting. Those controls belong at the reverse proxy and
 network layers.
 
+## Link creation limits
+
+Each access point has a configurable limit of 100 active and scheduled links by
+default. Each selected non-administrator creator additionally has a limit of
+20 own links at that access point. Both settings accept whole numbers from
+1 to 10000. The total limit includes links created by administrators and trusted
+internal automations; the personal limit applies only to selected
+non-administrator creators.
+
+Scheduled links count before activation. Expired, revoked, and exhausted links
+do not count. These limits bound the number of outstanding access credentials
+and their storage; they are separate from each link's use limit and the retention
+of terminal records. Lowering a setting leaves existing links valid and blocks
+only new creation until the relevant counts fall below their limits.
+
+Capacity checks and creation share the same server-side lock, preventing
+concurrent service calls from bypassing either limit. The card displays the
+applicable limits and localized errors, and direct service calls enforce the
+same policy. Creators can revoke unused own links or wait for expiry; an
+administrator can manage capacity across all creators at an access point.
+
 ## Physical feedback and ambiguous attempts
 
 The optional movement/end-contact checks require hardware-backed sensors. They

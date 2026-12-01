@@ -14,6 +14,11 @@
   persistent history, CSV export, notifications, and Home Assistant events.
 - Regression coverage for configuration, fresh/stale feedback, both directions,
   unavailable hardware, concurrent links, cancellation, reload, and the guest UI.
+- Configurable limits on active and scheduled links: 100 per access point and
+  20 per selected non-administrator creator by default, with a range of 1–10000.
+  This implements an additional safeguard originally considered in
+  [issue #20](https://github.com/JayTheG5368/gate-pass-ha/issues/20).
+- Applicable link limits and localized capacity errors in the Lovelace card.
 
 ### Changed
 
@@ -27,9 +32,15 @@
   when the HA service subsequently reports an error.
 - Bound service calls to 30 seconds; clean pending verification and accounting
   during unload/stop, including workers cancelled before they start.
+- Preserve existing links when a link limit is lowered; reject only new creation
+  until capacity is available. The access-point total also applies to
+  administrators and trusted internal automations. Expired, revoked, and
+  exhausted links do not count toward the new limits.
 
 ### Maintenance and security
 
+- Enforce link-capacity checks atomically with pass creation, including parallel
+  service calls and separate creator quotas.
 - Update ESLint, Rollup, and the Terser plugin within their existing major
   versions. Refresh the lockfile to fix the three published advisories affecting
   five development/build packages; npm audit reports no remaining findings.

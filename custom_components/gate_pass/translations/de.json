@@ -12,6 +12,8 @@
           "guest_port": "Lokaler Gast-Port",
           "public_base_url": "Öffentliche Basis-URL (optional)",
           "link_creator_user_ids": "Erlaubte Link-Ersteller (optional)",
+          "max_active_passes": "Maximale aktive und geplante Links dieses Zugangspunkts",
+          "creator_max_active_passes": "Maximale aktive und geplante Links je Ersteller",
           "creator_max_duration_hours": "Maximale Gültigkeit für Ersteller (Stunden)",
           "creator_max_uses": "Maximales Nutzungslimit für Ersteller",
           "creator_allow_unlimited_uses": "Unbegrenzte Links für Ersteller erlauben",
@@ -25,7 +27,9 @@
           "guest_port": "Zugangspunkte können Port und öffentliche URL teilen oder getrennte Ports und URLs verwenden.",
           "public_base_url": "Beispielsweise {example_url}. Leer lassen für eine automatisch erzeugte lokale URL.",
           "link_creator_user_ids": "Ausgewählte Benutzer ohne Administratorrechte dürfen für diesen Zugangspunkt nur eigene Links erstellen, anzeigen und widerrufen.",
-          "creator_max_duration_hours": "Maximale Gültigkeit, die ein ausgewählter Benutzer ohne Administratorrechte vergeben darf. Administratoren sind nicht betroffen.",
+          "max_active_passes": "Gesamtlimit aktiver und geplanter Links, einschließlich Links von Administratoren und Automationen. Eine Senkung lässt bestehende Links gültig; neue Links können nur unterhalb des Limits erstellt werden.",
+          "creator_max_active_passes": "Zusätzliches Limit je ausgewähltem Link-Ersteller ohne Administratorrechte. Administratoren und vertrauenswürdige interne Automationen sind davon ausgenommen; das Gesamtlimit des Zugangspunkts gilt weiterhin.",
+          "creator_max_duration_hours": "Maximale Gültigkeit, die ein ausgewählter Benutzer ohne Administratorrechte vergeben darf. Administratoren sind von diesem Gültigkeitslimit ausgenommen; das Gesamtlimit für Links gilt weiterhin.",
           "creator_max_uses": "Maximales endliches Nutzungslimit für ausgewählte Benutzer ohne Administratorrechte.",
           "creator_allow_unlimited_uses": "Wenn deaktiviert, können ausgewählte Benutzer ohne Administratorrechte keine unbegrenzt nutzbaren Links erstellen.",
           "expose_last_used_label": "Standardmäßig deaktiviert. Bei Aktivierung ist der letzte Link-Name für alle Benutzer mit Leserechten auf den Sensor sichtbar.",
@@ -84,6 +88,8 @@
       "duplicate_feedback_entities": "Verwende unterschiedliche Entitäten für Bewegung, offen, geschlossen und den angesteuerten Aktor.",
       "feedback_endpoints_required": "Wähle Offen- und Geschlossen-Kontakt zusammen. Für eine Zielendlage sind beide erforderlich.",
       "feedback_movement_required": "Wähle einen Bewegungssensor oder entferne alle Sensoren und wähle reine Bewegungsbestätigung, um die Prüfung zu deaktivieren.",
+      "invalid_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit des Zugangspunkts ein.",
+      "invalid_creator_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit je Ersteller ein.",
       "invalid_config": "Prüfe die eingegebenen Werte."
     }
   },
@@ -99,6 +105,8 @@
           "guest_port": "Lokaler Gast-Port",
           "public_base_url": "Öffentliche Basis-URL (optional)",
           "link_creator_user_ids": "Erlaubte Link-Ersteller (optional)",
+          "max_active_passes": "Maximale aktive und geplante Links dieses Zugangspunkts",
+          "creator_max_active_passes": "Maximale aktive und geplante Links je Ersteller",
           "creator_max_duration_hours": "Maximale Gültigkeit für Ersteller (Stunden)",
           "creator_max_uses": "Maximales Nutzungslimit für Ersteller",
           "creator_allow_unlimited_uses": "Unbegrenzte Links für Ersteller erlauben",
@@ -112,7 +120,9 @@
           "guest_port": "Zugangspunkte können Port und öffentliche URL teilen oder getrennte Ports und URLs verwenden.",
           "public_base_url": "Beispielsweise {example_url}. Leer lassen für eine automatisch erzeugte lokale URL.",
           "link_creator_user_ids": "Ausgewählte Benutzer ohne Administratorrechte dürfen für diesen Zugangspunkt nur eigene Links erstellen, anzeigen und widerrufen.",
-          "creator_max_duration_hours": "Maximale Gültigkeit, die ein ausgewählter Benutzer ohne Administratorrechte vergeben darf. Administratoren sind nicht betroffen.",
+          "max_active_passes": "Gesamtlimit aktiver und geplanter Links, einschließlich Links von Administratoren und Automationen. Eine Senkung lässt bestehende Links gültig; neue Links können nur unterhalb des Limits erstellt werden.",
+          "creator_max_active_passes": "Zusätzliches Limit je ausgewähltem Link-Ersteller ohne Administratorrechte. Administratoren und vertrauenswürdige interne Automationen sind davon ausgenommen; das Gesamtlimit des Zugangspunkts gilt weiterhin.",
+          "creator_max_duration_hours": "Maximale Gültigkeit, die ein ausgewählter Benutzer ohne Administratorrechte vergeben darf. Administratoren sind von diesem Gültigkeitslimit ausgenommen; das Gesamtlimit für Links gilt weiterhin.",
           "creator_max_uses": "Maximales endliches Nutzungslimit für ausgewählte Benutzer ohne Administratorrechte.",
           "creator_allow_unlimited_uses": "Wenn deaktiviert, können ausgewählte Benutzer ohne Administratorrechte keine unbegrenzt nutzbaren Links erstellen.",
           "expose_last_used_label": "Standardmäßig deaktiviert. Bei Aktivierung ist der letzte Link-Name für alle Benutzer mit Leserechten auf den Sensor sichtbar.",
@@ -171,7 +181,17 @@
       "duplicate_feedback_entities": "Verwende unterschiedliche Entitäten für Bewegung, offen, geschlossen und den angesteuerten Aktor.",
       "feedback_endpoints_required": "Wähle Offen- und Geschlossen-Kontakt zusammen. Für eine Zielendlage sind beide erforderlich.",
       "feedback_movement_required": "Wähle einen Bewegungssensor oder entferne alle Sensoren und wähle reine Bewegungsbestätigung, um die Prüfung zu deaktivieren.",
+      "invalid_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit des Zugangspunkts ein.",
+      "invalid_creator_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit je Ersteller ein.",
       "invalid_config": "Prüfe die eingegebenen Werte."
+    }
+  },
+  "exceptions": {
+    "access_point_limit": {
+      "message": "Dieser Zugangspunkt hat sein Limit von {limit} aktiven und geplanten Links erreicht. Widerrufe nicht mehr benötigte eigene Links oder wende dich an einen Administrator."
+    },
+    "creator_limit": {
+      "message": "Du hast dein Limit von {limit} aktiven und geplanten Links erreicht. Widerrufe nicht mehr benötigte eigene Links oder warte, bis ein bestehender Link abläuft."
     }
   },
   "services": {

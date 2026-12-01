@@ -10,7 +10,12 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
-from .const import ACTIVITY_LIMIT, TERMINAL_PASS_LIMIT
+from .const import (
+    ACTIVITY_LIMIT,
+    DEFAULT_MAX_ACTIVE_PASSES,
+    MAX_ACTIVE_PASSES,
+    TERMINAL_PASS_LIMIT,
+)
 
 
 class PassStorage(Protocol):
@@ -43,6 +48,23 @@ class PassBusyError(Exception):
     """Raised when an action is already in progress for a pass."""
 
 
+class PassLimitError(ValueError):
+    """Raised when issuing another pass would exceed an active-pass quota."""
+
+    def __init__(self, reason: str, limit: int) -> None:
+        scope = "Access point" if reason == "access_point_limit" else "Creator"
+        super().__init__(f"{scope} active pass limit reached ({limit})")
+        self.reason = reason
+        self.limit = limit
+
+
+def _validate_active_pass_limit(value: int, name: str) -> int:
+    """Keep runtime callers from disabling a quota with a malformed limit."""
+    if type(value) is not int or not 1 <= value <= MAX_ACTIVE_PASSES:
+        raise ValueError(f"{name} must be an integer between 1 and {MAX_ACTIVE_PASSES}")
+    return value
+
+
 class PassManager:
     """Create, validate, reserve, consume, and revoke guest passes."""
 
@@ -52,7 +74,11 @@ class PassManager:
         *,
         now: Callable[[], datetime] | None = None,
         action: tuple[str, str] | None = None,
+        max_active_passes: int = DEFAULT_MAX_ACTIVE_PASSES,
     ) -> None:
+        self._max_active_passes = _validate_active_pass_limit(
+            max_active_passes, "max_active_passes"
+        )
         self._storage = storage
         self._now = now or (lambda: datetime.now(timezone.utc))
         self._passes: dict[str, dict[str, Any]] = {}
@@ -118,34 +144,67 @@ class PassManager:
         max_uses: int,
         valid_from: datetime | None = None,
         created_by_user_id: str | None = None,
+        creator_max_active_passes: int | None = None,
     ) -> tuple[dict[str, Any], str]:
         """Create a pass and return its safe data plus one-time secret."""
         if duration_hours <= 0:
             raise ValueError("duration_hours must be positive")
         if max_uses < 0:
             raise ValueError("max_uses cannot be negative")
-
-        now = self._as_utc(self._now())
-        starts_at = self._as_utc(valid_from) if valid_from is not None else now
-        starts_at = max(starts_at, now)
-        pass_id = "gp_" + secrets.token_urlsafe(12)
-        secret = secrets.token_urlsafe(32)
-        record: dict[str, Any] = {
-            "pass_id": pass_id,
-            "secret_hash": self._hash_secret(secret),
-            "label": label.strip() or "Gast",
-            "created_at": now.isoformat(),
-            "valid_from": starts_at.isoformat(),
-            "expires_at": (starts_at + timedelta(hours=duration_hours)).isoformat(),
-            "max_uses": max_uses,
-            "use_count": 0,
-            "active": True,
-            "last_used_at": None,
-            "created_by_user_id": created_by_user_id,
-        }
+        if creator_max_active_passes is not None:
+            _validate_active_pass_limit(
+                creator_max_active_passes, "creator_max_active_passes"
+            )
+            if (
+                not isinstance(created_by_user_id, str)
+                or not created_by_user_id.strip()
+            ):
+                raise ValueError(
+                    "creator_max_active_passes requires a nonempty created_by_user_id"
+                )
 
         async with self._lock:
             self._ensure_open()
+            now = self._as_utc(self._now())
+            starts_at = self._as_utc(valid_from) if valid_from is not None else now
+            starts_at = max(starts_at, now)
+            expires_at = starts_at + timedelta(hours=duration_hours)
+            changed = self._deactivate_terminal_locked(now)
+            active = [
+                record for record in self._passes.values() if record.get("active")
+            ]
+            error = None
+            if len(active) >= self._max_active_passes:
+                error = PassLimitError("access_point_limit", self._max_active_passes)
+            elif (
+                creator_max_active_passes is not None
+                and sum(
+                    record.get("created_by_user_id") == created_by_user_id
+                    for record in active
+                )
+                >= creator_max_active_passes
+            ):
+                error = PassLimitError("creator_limit", creator_max_active_passes)
+            if error is not None:
+                if changed:
+                    await self._async_save_locked()
+                raise error
+
+            pass_id = "gp_" + secrets.token_urlsafe(12)
+            secret = secrets.token_urlsafe(32)
+            record: dict[str, Any] = {
+                "pass_id": pass_id,
+                "secret_hash": self._hash_secret(secret),
+                "label": label.strip() or "Gast",
+                "created_at": now.isoformat(),
+                "valid_from": starts_at.isoformat(),
+                "expires_at": expires_at.isoformat(),
+                "max_uses": max_uses,
+                "use_count": 0,
+                "active": True,
+                "last_used_at": None,
+                "created_by_user_id": created_by_user_id,
+            }
             self._passes[pass_id] = record
             self._append_activity_locked("created", record, occurred_at=now)
             await self._async_save_locked()
@@ -255,14 +314,9 @@ class PassManager:
         self, *, owner_user_id: str | None = None
     ) -> list[dict[str, Any]]:
         """Return active, unexpired passes without secrets or hashes."""
-        changed = False
         async with self._lock:
             self._ensure_open()
-            for record in self._passes.values():
-                if record.get("active") and self._is_expired(record):
-                    record["active"] = False
-                    changed = True
-            if changed:
+            if self._deactivate_terminal_locked(self._as_utc(self._now())):
                 await self._async_save_locked()
             return [
                 self._safe(record)
@@ -336,6 +390,28 @@ class PassManager:
         if record is not None and record.get("active"):
             record["active"] = False
             await self._async_save_locked()
+
+    def _deactivate_terminal_locked(self, now: datetime) -> bool:
+        """Release expired/exhausted capacity without relying on a prior listing."""
+        changed = False
+        for record in self._passes.values():
+            if not record.get("active"):
+                continue
+            expires_at = self._record_datetime(record, "expires_at")
+            try:
+                max_uses = int(record.get("max_uses", 0))
+                use_count = int(record.get("use_count", 0))
+                terminal = (
+                    max_uses < 0
+                    or use_count < 0
+                    or (max_uses > 0 and use_count >= max_uses)
+                )
+            except (TypeError, ValueError, OverflowError):
+                terminal = True
+            if expires_at is None or expires_at <= now or terminal:
+                record["active"] = False
+                changed = True
+        return changed
 
     def _validate_locked(self, pass_id: str, secret: str) -> dict[str, Any]:
         self._ensure_open()

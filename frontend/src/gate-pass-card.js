@@ -8,6 +8,7 @@ const DEFAULT_CREATION_LIMITS = {
   max_uses: 1000,
   allow_unlimited_uses: true,
   restricted: false,
+  max_active_passes: null,
 };
 
 const DURATION_OPTIONS = {
@@ -45,6 +46,10 @@ const TEXT = {
     secretHint: 'Der vollständige Link wird nur jetzt angezeigt.',
     loadError: 'Gate-Pass-Daten konnten nicht geladen werden.',
     createError: 'Zugang konnte nicht erstellt werden.',
+    activeLimitHint: 'Aktive oder geplante Links an diesem Zugangspunkt: {count} / {limit}',
+    creatorActiveLimitHint: 'Deine aktiven oder geplanten Links: {count} / {limit}',
+    accessPointLimitError: 'Die Grenze von {limit} aktiven oder geplanten Links an diesem Zugangspunkt ist erreicht. Widerrufe einen eigenen Link oder wende dich an einen Administrator.',
+    creatorLimitError: 'Du hast die Grenze von {limit} eigenen aktiven oder geplanten Links erreicht. Widerrufe einen Link oder warte, bis er abläuft.',
     revokeError: 'Zugang konnte nicht widerrufen werden.',
     confirmOne: 'Zugang "{label}" wirklich widerrufen?',
     confirmAll: 'Wirklich alle aktiven Zugänge widerrufen?', days: 'T', hours: 'Std', minutes: 'Min',
@@ -89,6 +94,10 @@ const TEXT = {
     qrAlt: 'QR code for guest access', invalidStart: 'Invalid start date and time.',
     secretHint: 'The complete link is only displayed now.',
     loadError: 'Gate Pass data could not be loaded.', createError: 'Pass could not be created.',
+    activeLimitHint: 'Active or scheduled links at this access point: {count} / {limit}',
+    creatorActiveLimitHint: 'Your active or scheduled links: {count} / {limit}',
+    accessPointLimitError: 'The limit of {limit} active or scheduled links at this access point has been reached. Revoke one of your links or contact an administrator.',
+    creatorLimitError: 'You have reached the limit of {limit} own active or scheduled links. Revoke a link or wait for it to expire.',
     revokeError: 'Pass could not be revoked.', confirmAll: 'Revoke all active passes?',
     confirmOne: 'Really revoke "{label}"?',
     days: 'd', hours: 'h', minutes: 'm',
@@ -305,6 +314,7 @@ class GatePassCard extends LitElement {
       ]);
       if (generation !== this._refreshGeneration || entryId !== this._selectedAccessPoint) return;
       this._passes = passesResult?.response?.passes || [];
+      this._creationLimits = passesResult?.response?.creation_limits || this._creationLimits;
       this._activity = activityResult?.response?.activity || [];
       this._permissions = passesResult?.response?.permissions
         || activityResult?.response?.permissions
@@ -385,10 +395,23 @@ class GatePassCard extends LitElement {
       this._draftUses = null;
       this._scheduleClear();
     } catch (error) {
-      this._error = `${this._text.createError} ${error.message || ''}`.trim();
+      this._error = `${this._text.createError} ${this._creationError(error)}`.trim();
     } finally {
       await this._completeMutation(true);
     }
+  }
+
+  _creationError(error) {
+    const limit = Number(error?.translation_placeholders?.limit);
+    const messages = {
+      access_point_limit: this._text.accessPointLimitError,
+      creator_limit: this._text.creatorLimitError,
+    };
+    if (error?.translation_domain === 'gate_pass' && Number.isInteger(limit) && limit > 0) {
+      const message = messages[error.translation_key];
+      if (typeof message === 'string') return message.replace('{limit}', String(limit));
+    }
+    return error?.message || '';
   }
 
   async _revoke(passId, label) {
@@ -622,7 +645,7 @@ class GatePassCard extends LitElement {
     return this._passes.filter((pass) => {
       const expiresAt = new Date(pass.expires_at).getTime();
       const hasUses = pass.max_uses === 0 || pass.use_count < pass.max_uses;
-      return Number.isFinite(expiresAt) && expiresAt > now && hasUses;
+      return pass.active !== false && Number.isFinite(expiresAt) && expiresAt > now && hasUses;
     });
   }
 
@@ -685,6 +708,12 @@ class GatePassCard extends LitElement {
     const maxDuration = Number(this._creationLimits?.max_duration_hours) || 720;
     const maxUses = Number(this._creationLimits?.max_uses) || 1000;
     const allowUnlimited = this._creationLimits?.allow_unlimited_uses !== false;
+    const activeLimit = Number(this._creationLimits?.max_active_passes);
+    const activeLimitHint = Number.isInteger(activeLimit) && activeLimit > 0
+      ? (this._creationLimits.restricted ? t.creatorActiveLimitHint : t.activeLimitHint)
+        .replace('{count}', String(this._activePasses().length))
+        .replace('{limit}', String(activeLimit))
+      : '';
     const durationValue = Number(this._draftDuration ?? this._config.default_duration);
     const usesValue = Number(this._draftUses ?? this._config.default_max_uses);
     const configuredDuration = Number.isFinite(durationValue) && durationValue >= 0.1
@@ -712,6 +741,7 @@ class GatePassCard extends LitElement {
     ];
     return html`
       <form @submit=${this._createPass}>
+        ${activeLimitHint ? html`<p class="capacity-hint">${activeLimitHint}</p>` : ''}
         <label><span>${t.label}</span><input name="label" maxlength="80" .value=${this._draftLabel ?? this._defaultLabel()} @input=${(event) => { this._draftLabel = event.currentTarget.value; }} placeholder=${t.labelPlaceholder} required></label>
         <div class="form-grid">
           <label><span>${t.duration}</span><select name="duration_hours" .value=${String(configuredDuration)} @change=${(event) => { this._draftDuration = Number(event.currentTarget.value); }} required>${durations.map(([value, label]) => html`<option value=${String(value)}>${label}</option>`)}</select></label>
@@ -864,6 +894,7 @@ class GatePassCard extends LitElement {
     .result-start ha-icon { --mdc-icon-size:18px; color:var(--primary-color); }
     .result-url { font-size:.76rem; }
     .banner { margin-top:12px; padding:9px 11px; border-radius:6px; font-size:.82rem; } .banner.error { background:var(--error-color); color:#fff; } .banner.notice { background:var(--success-color,#2e7d32); color:#fff; }
+    .capacity-hint { margin:0; color:var(--secondary-text-color); font-size:.82rem; }
     .danger { color:var(--error-color); }
     @media (max-width:520px) {
       header { align-items:stretch; flex-direction:column; }

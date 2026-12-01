@@ -42,12 +42,14 @@ from .const import (
     CONF_DEFAULT_MAX_USES,
     CONF_ENTITY_ID,
     CONF_GUEST_PORT,
+    CONF_MAX_ACTIVE_PASSES,
     CONF_PUBLIC_BASE_URL,
     CONF_SERVICE,
     DATA_RUNTIMES,
     DATA_SERVER_LOCKS,
     DATA_SERVERS,
     DEFAULT_DURATION_HOURS,
+    DEFAULT_MAX_ACTIVE_PASSES,
     DEFAULT_MAX_USES,
     DOMAIN,
     EVENT_ACTIVITY_CLEARED,
@@ -65,7 +67,7 @@ from .const import (
 )
 from .csv_export import csv_safe_activity
 from .notifications import async_send_notification
-from .pass_manager import PassManager
+from .pass_manager import PassLimitError, PassManager
 from .permissions import (
     AccessRights,
     access_rights,
@@ -161,13 +163,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             )
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
-        guest_pass, secret = await runtime.manager.async_create(
-            label=str(call.data.get(ATTR_LABEL, "Gast")),
-            duration_hours=duration,
-            max_uses=max_uses,
-            valid_from=call.data.get(ATTR_VALID_FROM),
-            created_by_user_id=identity.user_id,
-        )
+        try:
+            guest_pass, secret = await runtime.manager.async_create(
+                label=str(call.data.get(ATTR_LABEL, "Gast")),
+                duration_hours=duration,
+                max_uses=max_uses,
+                valid_from=call.data.get(ATTR_VALID_FROM),
+                created_by_user_id=identity.user_id,
+                creator_max_active_passes=(
+                    limits.max_active_passes if limits.restricted else None
+                ),
+            )
+        except PassLimitError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key=err.reason,
+                translation_placeholders={"limit": str(err.limit)},
+            ) from err
         guest_url = runtime.server.build_guest_url(
             runtime.entry_id, guest_pass["pass_id"], secret
         )
@@ -191,7 +203,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def async_list_passes(call: ServiceCall) -> ServiceResponse:
         runtime = _get_runtime(hass, call)
-        _identity, rights = await _async_require_access(hass, call, runtime)
+        identity, rights = await _async_require_access(hass, call, runtime)
         return {
             "config_entry_id": runtime.entry_id,
             "access_name": runtime.config[CONF_ACCESS_NAME],
@@ -199,6 +211,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 owner_user_id=rights.owner_user_id
             ),
             "permissions": rights.as_dict(),
+            "creation_limits": creation_limits(
+                runtime.config, is_admin=identity.is_admin
+            ).as_dict(),
         }
 
     async def async_list_activity(call: ServiceCall) -> ServiceResponse:
@@ -359,6 +374,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     manager = PassManager(
         HomeAssistantPassStorage(hass, entry.entry_id, migrate_legacy=legacy_owner),
         action=(merged_config[CONF_ENTITY_ID], merged_config[CONF_SERVICE]),
+        max_active_passes=merged_config.get(
+            CONF_MAX_ACTIVE_PASSES, DEFAULT_MAX_ACTIVE_PASSES
+        ),
     )
     await manager.async_load()
 
