@@ -182,28 +182,60 @@ class PassManager:
             self._idle.clear()
             return self._safe(record)
 
-    async def async_commit_use(self, pass_id: str) -> dict[str, Any]:
+    async def async_commit_use(
+        self,
+        pass_id: str,
+        *,
+        outcome: str = "confirmed",
+        confirmed: bool = True,
+        completed: bool = True,
+    ) -> dict[str, Any]:
         """Finish accounting even when the HTTP request is cancelled."""
-        task = asyncio.create_task(self._async_commit_use(pass_id))
+        task = asyncio.create_task(
+            self._async_commit_use(
+                pass_id, outcome=outcome, confirmed=confirmed, completed=completed
+            )
+        )
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
             await task
             raise
 
-    async def _async_commit_use(self, pass_id: str) -> dict[str, Any]:
-        """Commit a reserved use after the configured HA action succeeds."""
+    async def _async_commit_use(
+        self, pass_id: str, *, outcome: str, confirmed: bool, completed: bool
+    ) -> dict[str, Any]:
+        """Count a dispatched attempt independently of its physical outcome."""
         async with self._lock:
             if pass_id not in self._reserved:
                 raise RuntimeError("pass use was not reserved")
             record = self._passes[pass_id]
             record["use_count"] = int(record.get("use_count", 0)) + 1
             used_at = self._as_utc(self._now())
-            record["last_used_at"] = used_at.isoformat()
+            record["last_attempt_at"] = used_at.isoformat()
+            record["last_outcome"] = outcome
+            if confirmed and completed:
+                record["last_used_at"] = used_at.isoformat()
             max_uses = int(record.get("max_uses", 0))
             if max_uses > 0 and record["use_count"] >= max_uses:
                 record["active"] = False
-            self._append_activity_locked("used", record, occurred_at=used_at)
+            event_type = (
+                "command_sent"
+                if outcome == "command_sent"
+                else "used"
+                if confirmed and completed
+                else "partial"
+                if confirmed
+                else "unconfirmed"
+            )
+            self._append_activity_locked(
+                event_type,
+                record,
+                occurred_at=used_at,
+                outcome=outcome,
+                confirmed=confirmed,
+                completed=completed,
+            )
             try:
                 await self._async_save_locked()
             finally:
@@ -379,6 +411,9 @@ class PassManager:
         record: dict[str, Any],
         *,
         occurred_at: datetime | None = None,
+        outcome: str | None = None,
+        confirmed: bool = False,
+        completed: bool = False,
     ) -> None:
         """Append a privacy-conscious activity record while holding the lock."""
         timestamp = self._as_utc(occurred_at or self._now()).isoformat()
@@ -394,6 +429,10 @@ class PassManager:
                 "created_by_user_id": record.get("created_by_user_id"),
             }
         )
+        if outcome is not None:
+            self._activity[-1].update(
+                outcome=outcome, confirmed=confirmed, completed=completed
+            )
         if len(self._activity) > ACTIVITY_LIMIT:
             del self._activity[:-ACTIVITY_LIMIT]
 

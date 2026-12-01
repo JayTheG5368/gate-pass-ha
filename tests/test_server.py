@@ -25,9 +25,10 @@ def test_guest_page_uses_bundled_brand_icon() -> None:
 
 def test_shared_server_builds_separate_scoped_public_urls() -> None:
     hass = SimpleNamespace(
+        data={},
         config=SimpleNamespace(
             internal_url="http://homeassistant.local:8123", external_url=None
-        )
+        ),
     )
     server = GuestServer(hass, 8922)
     server.register("entry-one", object(), _config("Garage", "https://gate.test"))
@@ -43,9 +44,10 @@ def test_shared_server_builds_separate_scoped_public_urls() -> None:
 
 def test_automatic_url_keeps_local_host_and_shared_port() -> None:
     hass = SimpleNamespace(
+        data={},
         config=SimpleNamespace(
             internal_url="http://homeassistant.local:8123", external_url=None
-        )
+        ),
     )
     server = GuestServer(hass, 8922)
     server.register("entry-one", object(), _config("Garage"))
@@ -56,7 +58,9 @@ def test_automatic_url_keeps_local_host_and_shared_port() -> None:
 
 
 def test_legacy_route_is_bound_only_to_legacy_owner() -> None:
-    hass = SimpleNamespace(config=SimpleNamespace(internal_url=None, external_url=None))
+    hass = SimpleNamespace(
+        data={}, config=SimpleNamespace(internal_url=None, external_url=None)
+    )
     server = GuestServer(hass, 8922)
     server.register("entry-one", object(), _config("Garage"), legacy=True)
     server.register("entry-two", object(), _config("Side door"))

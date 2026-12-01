@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+### Added
+
+- Optional movement, open, and closed binary-sensor feedback with independent
+  raw-state polarities and separate reaction/travel timeouts.
+- Explicit movement/open/closed goals, fresh-transition validation, plausible
+  end-position checks, and tolerance for brief contact overlap.
+- Background verification with authenticated result polling, plus shared
+  hardware locking across access points and guest ports.
+- Distinct command, partial, unconfirmed, and confirmed outcomes in guest pages,
+  persistent history, CSV export, notifications, and Home Assistant events.
+- Regression coverage for configuration, fresh/stale feedback, both directions,
+  unavailable hardware, concurrent links, cancellation, reload, and the guest UI.
+
+### Changed
+
+- Without configured feedback, report command delivery without claiming motion.
+- Only a confirmed completed goal updates the last-successful-use sensor or fires
+  `gate_pass_used`; other consumed attempts fire `gate_pass_attempted`.
+  Legacy successful-use history is retained but no longer treated as proof of
+  physical movement. Review automations listening only for `gate_pass_used`.
+- Consume ambiguous dispatched attempts, including service timeouts and shutdown
+  cancellation, without granting automatic retries. Preserve movement evidence
+  when the HA service subsequently reports an error.
+- Bound service calls to 30 seconds; clean pending verification and accounting
+  during unload/stop, including workers cancelled before they start.
+
+### Maintenance and security
+
+- Update ESLint, Rollup, and the Terser plugin within their existing major
+  versions. Refresh the lockfile to fix the three published advisories affecting
+  five development/build packages; npm audit reports no remaining findings.
+- Raise the development aiohttp floor to 3.14.4 and update Ruff to 0.16.10.
+  Runtime aiohttp remains supplied by Home Assistant.
+- Refresh setup-python/setup-node to reviewed v7.1.0 commit pins and make pytest
+  fixture-loop scope explicit.
+
 ## 0.5.2
 
 - Drain in-flight uses before reloading an access point, including shared guest servers.

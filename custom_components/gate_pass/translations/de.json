@@ -30,7 +30,33 @@
           "creator_allow_unlimited_uses": "Wenn deaktiviert, können ausgewählte Benutzer ohne Administratorrechte keine unbegrenzt nutzbaren Links erstellen.",
           "expose_last_used_label": "Standardmäßig deaktiviert. Bei Aktivierung ist der letzte Link-Name für alle Benutzer mit Leserechten auf den Sensor sichtbar.",
           "notification_services": "Wähle ein oder mehrere Geräte. Nicht aufgeführte klassische notify.*-Dienste können manuell eingetragen werden.",
-          "notification_events": "Wähle aus, bei welchen Ereignissen du benachrichtigt werden möchtest."
+          "notification_events": "Wähle die Ereignisse für Benachrichtigungen. Auslöseversuch unterscheidet Befehlsversand, bestätigte Bewegung und unbestätigte Rückmeldung."
+        }
+      },
+      "feedback": {
+        "title": "Torrückmeldung prüfen (optional)",
+        "description": "Verwende Hardware-Sensoren, die den tatsächlichen Torzustand melden. Lasse alle drei Sensoren leer, um nur den Befehlsversand zu bestätigen. Ein Relaiszustand, Button-Zeitstempel oder optimistischer Zustand ist keine physische Rückmeldung.",
+        "data": {
+          "movement_entity_id": "Bewegungssensor (optional)",
+          "movement_active_state": "Aktiver Zustand des Bewegungssensors",
+          "open_entity_id": "Kontakt für vollständig offen (optional)",
+          "open_active_state": "Aktiver Zustand des Offen-Kontakts",
+          "closed_entity_id": "Kontakt für vollständig geschlossen (optional)",
+          "closed_active_state": "Aktiver Zustand des Geschlossen-Kontakts",
+          "feedback_goal": "Erwartete Rückmeldung",
+          "movement_timeout": "Wartezeit auf Bewegungsbeginn (Sekunden)",
+          "travel_timeout": "Wartezeit auf die Zielendlage (Sekunden)"
+        },
+        "data_description": {
+          "movement_entity_id": "Ein neuer Wechsel von inaktiv zu aktiv bestätigt Bewegung. Ein bereits bewegtes Tor sperrt einen weiteren Befehl. Dieser Sensor ist bei aktivierter Rückmeldung erforderlich.",
+          "movement_active_state": "HA-Rohzustand bei bewegtem Tor: on oder off, unabhängig von der übersetzten Anzeige.",
+          "open_entity_id": "Wähle immer beide Endlagenkontakte zusammen. Beide sind zur Bestätigung von vollständig offen oder geschlossen erforderlich.",
+          "open_active_state": "Rohzustand bei vollständig geöffnetem Tor.",
+          "closed_entity_id": "Der gegenüberliegende Endlagenkontakt muss für eine bestätigte Endlage inaktiv sein.",
+          "closed_active_state": "Rohzustand bei vollständig geschlossenem Tor.",
+          "feedback_goal": "Wähle das Ziel der konfigurierten Aktion. Bewegung allein bestätigt keine Richtung. Offen/geschlossen erfordert neue Bewegung, einen aktiven Zielkontakt, einen inaktiven Gegenkontakt und Stillstand. Diese Einstellung ändert den gesendeten Befehl nicht.",
+          "movement_timeout": "Maximale Wartezeit nach dem Befehl auf ein neues Bewegungssignal (1–120 Sekunden). Der Befehl wird niemals automatisch wiederholt.",
+          "travel_timeout": "Zusätzliche Wartezeit ab bestätigter Bewegung auf die Zielendlage (1–600 Sekunden). An die gemessene Fahrzeit anpassen. Bei reiner Bewegungsbestätigung ungenutzt."
         }
       },
       "action": {
@@ -51,6 +77,13 @@
       "invalid_service": "Die Aktion muss das Format domain.service haben.",
       "domain_mismatch": "Entity und Aktion müssen dieselbe Domain verwenden.",
       "no_compatible_service": "Für diese Entity ist derzeit keine kompatible Aktion verfügbar, die nur eine Entity benötigt.",
+      "invalid_feedback_entity": "Wähle eine binary_sensor-Entität, die den physischen Torzustand meldet.",
+      "invalid_feedback_state": "Wähle den Rohzustand on oder off.",
+      "invalid_feedback_goal": "Wähle Bewegung, vollständig offen oder vollständig geschlossen.",
+      "invalid_feedback_timeout": "Gib 1–120 Sekunden für Bewegung oder 1–600 Sekunden für die Fahrt ein.",
+      "duplicate_feedback_entities": "Verwende unterschiedliche Entitäten für Bewegung, offen, geschlossen und den angesteuerten Aktor.",
+      "feedback_endpoints_required": "Wähle Offen- und Geschlossen-Kontakt zusammen. Für eine Zielendlage sind beide erforderlich.",
+      "feedback_movement_required": "Wähle einen Bewegungssensor oder entferne alle Sensoren und wähle reine Bewegungsbestätigung, um die Prüfung zu deaktivieren.",
       "invalid_config": "Prüfe die eingegebenen Werte."
     }
   },
@@ -84,7 +117,33 @@
           "creator_allow_unlimited_uses": "Wenn deaktiviert, können ausgewählte Benutzer ohne Administratorrechte keine unbegrenzt nutzbaren Links erstellen.",
           "expose_last_used_label": "Standardmäßig deaktiviert. Bei Aktivierung ist der letzte Link-Name für alle Benutzer mit Leserechten auf den Sensor sichtbar.",
           "notification_services": "Wähle ein oder mehrere Geräte. Nicht aufgeführte klassische notify.*-Dienste können manuell eingetragen werden.",
-          "notification_events": "Wähle aus, bei welchen Ereignissen du benachrichtigt werden möchtest."
+          "notification_events": "Wähle die Ereignisse für Benachrichtigungen. Auslöseversuch unterscheidet Befehlsversand, bestätigte Bewegung und unbestätigte Rückmeldung."
+        }
+      },
+      "feedback": {
+        "title": "Torrückmeldung prüfen (optional)",
+        "description": "Verwende Hardware-Sensoren, die den tatsächlichen Torzustand melden. Lasse alle drei Sensoren leer, um nur den Befehlsversand zu bestätigen. Ein Relaiszustand, Button-Zeitstempel oder optimistischer Zustand ist keine physische Rückmeldung.",
+        "data": {
+          "movement_entity_id": "Bewegungssensor (optional)",
+          "movement_active_state": "Aktiver Zustand des Bewegungssensors",
+          "open_entity_id": "Kontakt für vollständig offen (optional)",
+          "open_active_state": "Aktiver Zustand des Offen-Kontakts",
+          "closed_entity_id": "Kontakt für vollständig geschlossen (optional)",
+          "closed_active_state": "Aktiver Zustand des Geschlossen-Kontakts",
+          "feedback_goal": "Erwartete Rückmeldung",
+          "movement_timeout": "Wartezeit auf Bewegungsbeginn (Sekunden)",
+          "travel_timeout": "Wartezeit auf die Zielendlage (Sekunden)"
+        },
+        "data_description": {
+          "movement_entity_id": "Ein neuer Wechsel von inaktiv zu aktiv bestätigt Bewegung. Ein bereits bewegtes Tor sperrt einen weiteren Befehl. Dieser Sensor ist bei aktivierter Rückmeldung erforderlich.",
+          "movement_active_state": "HA-Rohzustand bei bewegtem Tor: on oder off, unabhängig von der übersetzten Anzeige.",
+          "open_entity_id": "Wähle immer beide Endlagenkontakte zusammen. Beide sind zur Bestätigung von vollständig offen oder geschlossen erforderlich.",
+          "open_active_state": "Rohzustand bei vollständig geöffnetem Tor.",
+          "closed_entity_id": "Der gegenüberliegende Endlagenkontakt muss für eine bestätigte Endlage inaktiv sein.",
+          "closed_active_state": "Rohzustand bei vollständig geschlossenem Tor.",
+          "feedback_goal": "Wähle das Ziel der konfigurierten Aktion. Bewegung allein bestätigt keine Richtung. Offen/geschlossen erfordert neue Bewegung, einen aktiven Zielkontakt, einen inaktiven Gegenkontakt und Stillstand. Diese Einstellung ändert den gesendeten Befehl nicht.",
+          "movement_timeout": "Maximale Wartezeit nach dem Befehl auf ein neues Bewegungssignal (1–120 Sekunden). Der Befehl wird niemals automatisch wiederholt.",
+          "travel_timeout": "Zusätzliche Wartezeit ab bestätigter Bewegung auf die Zielendlage (1–600 Sekunden). An die gemessene Fahrzeit anpassen. Bei reiner Bewegungsbestätigung ungenutzt."
         }
       },
       "action": {
@@ -105,6 +164,13 @@
       "invalid_service": "Die Aktion muss das Format domain.service haben.",
       "domain_mismatch": "Entity und Aktion müssen dieselbe Domain verwenden.",
       "no_compatible_service": "Für diese Entity ist derzeit keine kompatible Aktion verfügbar, die nur eine Entity benötigt.",
+      "invalid_feedback_entity": "Wähle eine binary_sensor-Entität, die den physischen Torzustand meldet.",
+      "invalid_feedback_state": "Wähle den Rohzustand on oder off.",
+      "invalid_feedback_goal": "Wähle Bewegung, vollständig offen oder vollständig geschlossen.",
+      "invalid_feedback_timeout": "Gib 1–120 Sekunden für Bewegung oder 1–600 Sekunden für die Fahrt ein.",
+      "duplicate_feedback_entities": "Verwende unterschiedliche Entitäten für Bewegung, offen, geschlossen und den angesteuerten Aktor.",
+      "feedback_endpoints_required": "Wähle Offen- und Geschlossen-Kontakt zusammen. Für eine Zielendlage sind beide erforderlich.",
+      "feedback_movement_required": "Wähle einen Bewegungssensor oder entferne alle Sensoren und wähle reine Bewegungsbestätigung, um die Prüfung zu deaktivieren.",
       "invalid_config": "Prüfe die eingegebenen Werte."
     }
   },

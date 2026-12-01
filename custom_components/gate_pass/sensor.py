@@ -18,6 +18,7 @@ from .const import (
     DEFAULT_EXPOSE_LAST_USED_LABEL,
     DOMAIN,
     EVENT_ACTIVITY_CLEARED,
+    EVENT_PASS_ATTEMPTED,
     EVENT_PASS_CREATED,
     EVENT_PASS_REVOKED,
     EVENT_PASS_USED,
@@ -34,7 +35,14 @@ async def async_setup_entry(
     active = await runtime.manager.async_list_active()
     activity = await runtime.manager.async_list_activity()
     last_used = next(
-        (item for item in activity if item.get("event_type") == "used"), None
+        (
+            item
+            for item in activity
+            if item.get("event_type") == "used"
+            and item.get("confirmed") is True
+            and item.get("completed") is True
+        ),
+        None,
     )
     async_add_entities(
         [
@@ -78,7 +86,12 @@ class GatePassActivePassesSensor(GatePassSensor):
     async def async_added_to_hass(self) -> None:
         """Listen for pass lifecycle changes."""
         await super().async_added_to_hass()
-        for event_type in (EVENT_PASS_CREATED, EVENT_PASS_REVOKED, EVENT_PASS_USED):
+        for event_type in (
+            EVENT_PASS_CREATED,
+            EVENT_PASS_REVOKED,
+            EVENT_PASS_USED,
+            EVENT_PASS_ATTEMPTED,
+        ):
             self.async_on_remove(
                 self.hass.bus.async_listen(event_type, self._handle_event)
             )
@@ -137,7 +150,11 @@ class GatePassLastUsedSensor(GatePassSensor):
 
     @callback
     def _handle_used(self, event: Event) -> None:
-        if not self._matches(event):
+        if (
+            not self._matches(event)
+            or event.data.get("confirmed") is not True
+            or event.data.get("completed") is not True
+        ):
             return
         self._attr_native_value = datetime.fromisoformat(event.time_fired.isoformat())
         self._label = str(event.data.get("label", "")) or None
@@ -151,7 +168,12 @@ class GatePassLastUsedSensor(GatePassSensor):
             self.async_write_ha_state()
 
     def _set_activity(self, activity: dict[str, Any] | None) -> None:
-        if not activity:
+        if (
+            not activity
+            or activity.get("event_type") != "used"
+            or activity.get("confirmed") is not True
+            or activity.get("completed") is not True
+        ):
             self._attr_native_value = None
             self._label = None
             self._use_count = None

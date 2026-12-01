@@ -21,6 +21,15 @@ CONF_NOTIFICATION_SERVICES: Final = "notification_services"
 CONF_NOTIFICATION_EVENTS: Final = "notification_events"
 CONF_DEFAULT_DURATION_HOURS: Final = "default_duration_hours"
 CONF_DEFAULT_MAX_USES: Final = "default_max_uses"
+CONF_MOVEMENT_ENTITY_ID: Final = "movement_entity_id"
+CONF_MOVEMENT_ACTIVE_STATE: Final = "movement_active_state"
+CONF_OPEN_ENTITY_ID: Final = "open_entity_id"
+CONF_OPEN_ACTIVE_STATE: Final = "open_active_state"
+CONF_CLOSED_ENTITY_ID: Final = "closed_entity_id"
+CONF_CLOSED_ACTIVE_STATE: Final = "closed_active_state"
+CONF_FEEDBACK_GOAL: Final = "feedback_goal"
+CONF_MOVEMENT_TIMEOUT: Final = "movement_timeout"
+CONF_TRAVEL_TIMEOUT: Final = "travel_timeout"
 
 DEFAULT_ACCESS_NAME: Final = "Garage gate"
 DEFAULT_ACTION_LABEL: Final = "Open gate"
@@ -36,6 +45,12 @@ DEFAULT_CREATOR_ALLOW_UNLIMITED_USES: Final = True
 DEFAULT_EXPOSE_LAST_USED_LABEL: Final = False
 DEFAULT_NOTIFICATION_EVENTS: Final = ["used"]
 NOTIFICATION_EVENTS: Final = ("created", "used", "revoked")
+DEFAULT_MOVEMENT_ACTIVE_STATE: Final = "on"
+DEFAULT_OPEN_ACTIVE_STATE: Final = "on"
+DEFAULT_CLOSED_ACTIVE_STATE: Final = "on"
+DEFAULT_FEEDBACK_GOAL: Final = "movement"
+DEFAULT_MOVEMENT_TIMEOUT: Final = 10.0
+DEFAULT_TRAVEL_TIMEOUT: Final = 60.0
 
 SERVICE_CREATE_PASS: Final = "create_pass"
 SERVICE_LIST_ACCESS_POINTS: Final = "list_access_points"
@@ -56,6 +71,7 @@ ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 EVENT_PASS_CREATED: Final = "gate_pass_created"
 EVENT_PASS_REVOKED: Final = "gate_pass_revoked"
 EVENT_PASS_USED: Final = "gate_pass_used"
+EVENT_PASS_ATTEMPTED: Final = "gate_pass_attempted"
 EVENT_ACTIVITY_CLEARED: Final = "gate_pass_activity_cleared"
 
 CARD_URL: Final = "/gate-pass/gate-pass-card.js"

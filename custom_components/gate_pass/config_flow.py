@@ -15,6 +15,8 @@ from .action_detection import action_services
 from .const import (
     CONF_ACCESS_NAME,
     CONF_ACTION_LABEL,
+    CONF_CLOSED_ACTIVE_STATE,
+    CONF_CLOSED_ENTITY_ID,
     CONF_CREATOR_ALLOW_UNLIMITED_USES,
     CONF_CREATOR_MAX_DURATION_HOURS,
     CONF_CREATOR_MAX_USES,
@@ -22,25 +24,39 @@ from .const import (
     CONF_DEFAULT_MAX_USES,
     CONF_ENTITY_ID,
     CONF_EXPOSE_LAST_USED_LABEL,
+    CONF_FEEDBACK_GOAL,
     CONF_GUEST_PORT,
     CONF_LINK_CREATOR_USER_IDS,
+    CONF_MOVEMENT_ACTIVE_STATE,
+    CONF_MOVEMENT_ENTITY_ID,
+    CONF_MOVEMENT_TIMEOUT,
     CONF_NOTIFICATION_EVENTS,
     CONF_NOTIFICATION_SERVICE,
     CONF_NOTIFICATION_SERVICES,
+    CONF_OPEN_ACTIVE_STATE,
+    CONF_OPEN_ENTITY_ID,
     CONF_PUBLIC_BASE_URL,
     CONF_SERVICE,
+    CONF_TRAVEL_TIMEOUT,
     DEFAULT_ACCESS_NAME,
     DEFAULT_ACTION_LABEL,
+    DEFAULT_CLOSED_ACTIVE_STATE,
     DEFAULT_CREATOR_ALLOW_UNLIMITED_USES,
     DEFAULT_CREATOR_MAX_DURATION_HOURS,
     DEFAULT_CREATOR_MAX_USES,
     DEFAULT_DURATION_HOURS,
     DEFAULT_EXPOSE_LAST_USED_LABEL,
+    DEFAULT_FEEDBACK_GOAL,
     DEFAULT_GUEST_PORT,
     DEFAULT_MAX_USES,
+    DEFAULT_MOVEMENT_ACTIVE_STATE,
+    DEFAULT_MOVEMENT_TIMEOUT,
     DEFAULT_NOTIFICATION_EVENTS,
+    DEFAULT_OPEN_ACTIVE_STATE,
+    DEFAULT_TRAVEL_TIMEOUT,
     DOMAIN,
 )
+from .feedback_config import FEEDBACK_KEYS, normalize_feedback_config
 from .permissions import normalize_user_ids
 from .validation import (
     normalize_notification_events,
@@ -92,13 +108,13 @@ def _notification_event_options(hass: HomeAssistant) -> list[selector.SelectOpti
     labels = (
         {
             "created": "Zugang erstellt",
-            "used": "Zugang verwendet",
+            "used": "Auslöseversuch",
             "revoked": "Zugang widerrufen",
         }
         if german
         else {
             "created": "Pass created",
-            "used": "Pass used",
+            "used": "Access attempt",
             "revoked": "Pass revoked",
         }
     )
@@ -323,6 +339,85 @@ def _schema(
     )
 
 
+def _feedback_schema(
+    hass: HomeAssistant, current: Mapping[str, Any] | None = None
+) -> vol.Schema:
+    """Offer independent hardware feedback without expanding the main form."""
+    current = current or {}
+    german = str(getattr(hass.config, "language", "en")).lower().startswith("de")
+    fields: dict[Any, Any] = {}
+    for entity_key, state_key, default_state in (
+        (
+            CONF_MOVEMENT_ENTITY_ID,
+            CONF_MOVEMENT_ACTIVE_STATE,
+            DEFAULT_MOVEMENT_ACTIVE_STATE,
+        ),
+        (CONF_OPEN_ENTITY_ID, CONF_OPEN_ACTIVE_STATE, DEFAULT_OPEN_ACTIVE_STATE),
+        (CONF_CLOSED_ENTITY_ID, CONF_CLOSED_ACTIVE_STATE, DEFAULT_CLOSED_ACTIVE_STATE),
+    ):
+        key = (
+            vol.Optional(
+                entity_key, description={"suggested_value": current[entity_key]}
+            )
+            if current.get(entity_key)
+            else vol.Optional(entity_key)
+        )
+        fields[key] = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="binary_sensor")
+        )
+        fields[
+            vol.Required(state_key, default=current.get(state_key, default_state))
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=["on", "off"],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
+    labels = (
+        {
+            "movement": "Torbewegung bestätigen",
+            "open": "Vollständig geöffnet bestätigen",
+            "closed": "Vollständig geschlossen bestätigen",
+        }
+        if german
+        else {
+            "movement": "Confirm gate movement",
+            "open": "Confirm fully open",
+            "closed": "Confirm fully closed",
+        }
+    )
+    fields[
+        vol.Required(
+            CONF_FEEDBACK_GOAL,
+            default=current.get(CONF_FEEDBACK_GOAL, DEFAULT_FEEDBACK_GOAL),
+        )
+    ] = selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=[
+                selector.SelectOptionDict(value=value, label=label)
+                for value, label in labels.items()
+            ],
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+    for key, default, maximum in (
+        (CONF_MOVEMENT_TIMEOUT, DEFAULT_MOVEMENT_TIMEOUT, 120),
+        (CONF_TRAVEL_TIMEOUT, DEFAULT_TRAVEL_TIMEOUT, 600),
+    ):
+        fields[vol.Required(key, default=current.get(key, default))] = (
+            selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=maximum,
+                    step=1,
+                    mode=selector.NumberSelectorMode.BOX,
+                    unit_of_measurement="s",
+                )
+            )
+        )
+    return vol.Schema(fields)
+
+
 def _validate(user_input: dict[str, Any]) -> dict[str, Any]:
     """Normalize and validate submitted configuration."""
     result = dict(user_input)
@@ -401,7 +496,51 @@ def _set_flow_error(errors: dict[str, str], err: vol.Invalid) -> None:
         errors["base"] = "invalid_config"
 
 
-class GatePassConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class _FeedbackFlowMixin:
+    """Share the optional final hardware feedback step with options flows."""
+
+    _is_options = False
+
+    async def _async_configure_feedback(self, data: dict[str, Any]) -> ConfigFlowResult:
+        self._pending_data = data
+        return await self.async_step_feedback()
+
+    async def async_step_feedback(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Validate all feedback settings together before saving an entry."""
+        pending = getattr(self, "_pending_data", None)
+        if not isinstance(pending, dict):
+            first_step = (
+                self.async_step_init if self._is_options else self.async_step_user
+            )
+            return await first_step()
+
+        errors: dict[str, str] = {}
+        current = getattr(self, "_feedback_current", {})
+        if user_input is not None:
+            current = user_input
+            try:
+                feedback = normalize_feedback_config(
+                    {**user_input, CONF_ENTITY_ID: pending[CONF_ENTITY_ID]}
+                )
+            except vol.Invalid as err:
+                errors[str(err.path[0]) if err.path else "base"] = err.msg
+            else:
+                return self.async_create_entry(
+                    title="" if self._is_options else pending[CONF_ACCESS_NAME],
+                    data={**pending, **feedback},
+                )
+
+        return self.async_show_form(
+            step_id="feedback",
+            data_schema=_feedback_schema(self.hass, current),
+            errors=errors,
+            last_step=True,
+        )
+
+
+class GatePassConfigFlow(_FeedbackFlowMixin, config_entries.ConfigFlow, domain=DOMAIN):
     """Handle Gate Pass HA setup."""
 
     VERSION = 1
@@ -422,7 +561,7 @@ class GatePassConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._action_services = services
                     self._action_default = services[0]
                     return await self.async_step_action()
-                return self.async_create_entry(title=data[CONF_ACCESS_NAME], data=data)
+                return await self._async_configure_feedback(data)
 
         users = await self.hass.auth.async_get_users()
         return self.async_show_form(
@@ -451,7 +590,7 @@ class GatePassConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except vol.Invalid as err:
                 _set_flow_error(errors, err)
             else:
-                return self.async_create_entry(title=data[CONF_ACCESS_NAME], data=data)
+                return await self._async_configure_feedback(data)
 
         entity_id = str(pending[CONF_ENTITY_ID])
         return self.async_show_form(
@@ -462,7 +601,7 @@ class GatePassConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "entity_id": entity_id,
                 "domain": entity_id.partition(".")[0],
             },
-            last_step=True,
+            last_step=False,
         )
 
     @staticmethod
@@ -474,8 +613,10 @@ class GatePassConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return GatePassOptionsFlow()
 
 
-class GatePassOptionsFlow(OptionsFlow):
+class GatePassOptionsFlow(_FeedbackFlowMixin, OptionsFlow):
     """Edit Gate Pass settings."""
+
+    _is_options = True
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -483,6 +624,9 @@ class GatePassOptionsFlow(OptionsFlow):
         """Update options and reload the integration."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
+        self._feedback_current = {
+            key: current[key] for key in FEEDBACK_KEYS if key in current
+        }
         current_service = str(current.get(CONF_SERVICE, ""))
         if user_input is not None:
             try:
@@ -499,7 +643,7 @@ class GatePassOptionsFlow(OptionsFlow):
                         current_service if current_service in services else services[0]
                     )
                     return await self.async_step_action()
-                return self.async_create_entry(title="", data=options)
+                return await self._async_configure_feedback(options)
             current = user_input
 
         users = await self.hass.auth.async_get_users()
@@ -529,7 +673,7 @@ class GatePassOptionsFlow(OptionsFlow):
             except vol.Invalid as err:
                 _set_flow_error(errors, err)
             else:
-                return self.async_create_entry(title="", data=options)
+                return await self._async_configure_feedback(options)
 
         entity_id = str(pending[CONF_ENTITY_ID])
         return self.async_show_form(
@@ -540,5 +684,5 @@ class GatePassOptionsFlow(OptionsFlow):
                 "entity_id": entity_id,
                 "domain": entity_id.partition(".")[0],
             },
-            last_step=True,
+            last_step=False,
         )

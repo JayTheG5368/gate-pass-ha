@@ -45,6 +45,8 @@ async def guest():
     manager = PassManager(storage, action=("button.garage", "button.press"))
     await manager.async_load()
     hass = SimpleNamespace(
+        data={},
+        states=SimpleNamespace(get=Mock(return_value=SimpleNamespace(state="unknown"))),
         services=SimpleNamespace(
             has_service=Mock(return_value=True), async_call=AsyncMock()
         ),

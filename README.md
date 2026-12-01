@@ -21,21 +21,23 @@ points without exposing general Home Assistant controls to guests.
 
 - One fixed server-side Home Assistant action per access point
 - Automatic action detection from the selected entity domain
+- Optional hardware feedback from separate movement, open, and closed sensors
+- Separate confirmation of movement and the requested end position
 - Optional multiple access points with a shared or separate public URL and port
 - Temporary guest links with expiry and optional use limits
 - Immediate or scheduled activation
 - QR code and link generation in a Lovelace card
 - Mobile-friendly validity and use selectors
 - Individual and bulk revocation with confirmation
-- Persistent activity history for creation, successful use, and revocation
-- Optional notifications for pass creation, successful use, and revocation
-- Home Assistant sensors for active passes and the last successful use
+- Persistent activity history for creation, command attempts, confirmed results, and revocation
+- Optional notifications with the actual outcome of each access attempt
+- Home Assistant sensors for active passes and the last physically confirmed successful use
 - Privacy-conscious CSV activity export
 - Automatic guest-page light/dark theme with a manual toggle
 - Separate guest web server for Cloudflare Tunnel and reverse proxies
 - Admin-only pass creation, listing, and revocation
 - Secret hashes only in Home Assistant storage
-- Failed Home Assistant actions do not consume a use
+- Pre-dispatch rejections do not consume a use; ambiguous dispatched attempts do
 - Restrictive browser security headers, origin checks, and no access log
 
 ## Installation
@@ -81,7 +83,7 @@ for every additional access point.
 | Allow creator unlimited use | `Off` | Whether non-admin creators may select unlimited uses |
 | Expose last-used link name | `Off` | Optional sensor attribute visible to users with sensor access |
 | Notification devices | `Phone, Tablet` | Optional multi-select of registered `notify.*` services |
-| Notification events | `Pass used` | Optional selection of creation, use, and revocation events |
+| Notification events | `Access attempt` | Optional selection of creation, access attempts, and revocation events |
 | Default validity | `1` | Default validity in hours |
 | Default use limit | `1` | `0` means unlimited until expiry |
 
@@ -112,9 +114,87 @@ Notification devices are optional. The multi-select lists the currently
 registered device-specific `notify.*` services and still accepts a manual
 service name as a fallback. The same message is sent independently to every
 selected device. You can independently select notifications for
-creation, successful use, and revocation. Notification failures never undo or
+creation, access attempts, and revocation. Attempt messages distinguish command
+delivery, confirmed movement, confirmed end positions, and incomplete results.
+Notification failures never undo or
 consume an additional access action, and one unavailable device does not block
 the remaining devices.
+
+### Optional gate feedback
+
+Setup and options include a final **Confirm the gate response (optional)** step
+(German: **Torrückmeldung prüfen (optional)**). Existing installations retain
+their configured action and links. Without feedback, the guest page reports
+**Command sent – movement not checked**; it does not claim that the gate moved.
+
+Select the actual hardware-backed `binary_sensor` entities. A separate motion
+sensor and two end contacts can be selected directly; no combined template cover
+is required. The following entity IDs are examples, not installation defaults:
+
+| Field | Example | Meaning |
+|---|---|---|
+| Movement sensor | `binary_sensor.gate_moving` | Required when feedback is enabled |
+| Fully open contact | `binary_sensor.gate_open` | Select together with the closed contact |
+| Fully closed contact | `binary_sensor.gate_closed` | Select together with the open contact |
+| Active state for each sensor | `on` or `off` | Raw HA state with that condition active; set independently |
+| Expected response | `movement`, `open`, or `closed` | What the configured action is intended to accomplish |
+| Time allowed for movement to start | `10` seconds | Configurable from 1 to 120 seconds |
+| Time allowed to reach the end position | `60` seconds | Configurable from 1 to 600 seconds, starting at confirmed movement |
+
+Adjust the timeouts to the measured response and travel times of the gate.
+Choosing an expected response does not change the command sent to Home Assistant.
+A neutral impulse or toggle should normally use **movement**; select **open** or
+**closed** only when that is the intended action. To disable existing feedback,
+clear all three sensors and select **movement**.
+
+The monitor subscribes before the command is sent and requires a new
+inactive-to-active motion transition. Already-active signals, attribute-only
+updates, old events, and recovery from `unknown`/`unavailable` do not confirm a
+new movement. Unavailable actuators or feedback prevent dispatch. The `unknown`
+state of a button's last-pressed timestamp alone does not mean it is offline.
+
+For **open** or **closed**, confirmation additionally requires a newly active
+target contact, an inactive opposite contact, and stopped movement. The final
+state must settle for 200 ms; transient overlap of opposite contacts gets the
+same grace interval. A stationary gate between the end contacts is a valid
+intermediate state, not a confirmed arrival. A gate already at its explicitly
+requested target returns **already open/closed** without another command or use.
+An already-moving gate or persistent contradictory contacts also block dispatch.
+
+The guest page first waits for feedback, can display confirmed movement while
+waiting for the end position, and reports the final outcome separately. A motion
+sensor alone never establishes direction. Monitored attempts run independently
+of the initial HTTP request; authenticated result polling avoids holding a proxy
+connection open for the entire journey. Finished results remain available for up
+to five minutes, limited to the latest 200 per guest server.
+
+| Outcome | Use consumed | Successful-use sensor/event |
+|---|---|---|
+| Rejected before dispatch, or already at the target | No | No |
+| Command sent with feedback disabled | Yes | No |
+| No new movement before timeout | Yes, unconfirmed | No |
+| Movement detected but target not confirmed | Yes, partial | No |
+| Configured movement/end-position goal confirmed | Yes, once | Yes |
+| Service timeout or cancellation after dispatch | Yes, conservatively | No |
+
+Explicit service errors without observed movement retain the previous behavior
+of releasing the reservation. An error after observed movement preserves the
+partial confirmation and consumes the attempt. Service calls have a 30-second
+deadline so a stalled HA action cannot hold the access point indefinitely.
+The integration never sends an automatic retry. After an uncertain dispatched
+result or a lost connection, the current page keeps the button disabled and asks
+the guest to check the gate. Access points sharing an actuator or feedback entity
+are locked together, including across different guest ports.
+
+Feedback must reflect the physical gate. A relay state, button timestamp, or
+optimistic cover state is insufficient. A simultaneous external remote control
+can still cause a matching transition: without a device command ID, matching
+timing is not absolute proof that this guest command caused the movement.
+
+Before relying on feedback, perform a supervised test with normal motion and a
+second test with the actual gate controller disconnected while HA remains
+running. Verify that the latter never produces a green movement confirmation.
+Then verify the configured contact polarities and a complete open/close cycle.
 
 ### Link lifecycle and configuration changes
 
@@ -124,10 +204,12 @@ setting, or public URL preserves them. On the first upgrade from a version
 without action binding, existing links are adopted for the currently configured
 action. Upgrade before changing the action if existing links must be preserved.
 
-Reloading an access point waits for in-flight actions and use accounting to finish.
-New guest actions are rejected during that short shutdown window. An action
-cancelled during shutdown is conservatively counted because the device may
-already have acted. Normal service errors continue to release the reservation.
+Reloading an access point rejects new guest actions and cancels its pending
+feedback checks, then finishes use accounting before loading the new manager.
+Other access points on the same server continue running. An attempt cancelled
+after dispatch is conservatively counted because the device may already have
+acted; an attempt cancelled before dispatch consumes nothing. Server shutdown
+also drains background operations and removes their state listeners.
 
 Each access point retains at most 200 recent terminal (revoked, expired, or
 exhausted) pass records, plus any terminal records still involved in an in-flight
@@ -183,7 +265,7 @@ The integration serves its bundled card from the normal Home Assistant web
 server. In **Settings -> Dashboards -> Resources**, add:
 
 ```text
-/gate-pass/gate-pass-card.js?v=0.5.2
+/gate-pass/gate-pass-card.js?v=0.6.0
 ```
 
 Select **JavaScript module** as the resource type. Reload the browser or app,
@@ -243,11 +325,21 @@ are loaded. `gate_pass.create_pass` also accepts `label`, `duration_hours`,
 returned only when the pass is created.
 
 Each access point also creates an active-pass count sensor and a timestamp sensor
-for the last successful use. These can be used in dashboards and automations.
+for the last physically confirmed successful use. These can be used in dashboards
+and automations. From version 0.6, the latter advances only when the configured
+feedback goal is confirmed. Older history entries remain visible but cannot
+establish a physical confirmation, so this sensor may initially be empty after
+upgrading. Unmonitored command delivery no longer updates it.
 The last-used sensor always exposes the use count. Its pass-name attribute is
 disabled by default because every Home Assistant user with access to that entity
 could read it; administrators can explicitly enable it in the integration
 options.
+
+`gate_pass_used` now represents a physically confirmed, completed goal and
+includes `outcome`, `confirmed`, and `completed`. Other consumed attempts emit
+`gate_pass_attempted` with the same fields. Automations that need command attempts
+must listen for that event as well. Activity records and CSV exports retain these
+fields, separating use-limit accounting from successful movement or arrival.
 
 ## Security model
 
@@ -298,6 +390,8 @@ python -m pytest tests
 python -m ruff check custom_components tests scripts
 npm ci
 npm run lint
+npm test
+npm audit --audit-level=high
 npm run build
 ```
 
