@@ -8,12 +8,16 @@ from typing import Any
 
 from .const import (
     CONF_CREATOR_ALLOW_UNLIMITED_USES,
+    CONF_CREATOR_MAX_ACTIVE_PASSES,
     CONF_CREATOR_MAX_DURATION_HOURS,
     CONF_CREATOR_MAX_USES,
     CONF_LINK_CREATOR_USER_IDS,
+    CONF_MAX_ACTIVE_PASSES,
     DEFAULT_CREATOR_ALLOW_UNLIMITED_USES,
+    DEFAULT_CREATOR_MAX_ACTIVE_PASSES,
     DEFAULT_CREATOR_MAX_DURATION_HOURS,
     DEFAULT_CREATOR_MAX_USES,
+    DEFAULT_MAX_ACTIVE_PASSES,
     MAX_DURATION_HOURS,
     MAX_USES,
 )
@@ -53,6 +57,7 @@ class CreationLimits:
     max_uses: int
     allow_unlimited_uses: bool
     restricted: bool
+    max_active_passes: int
 
     def as_dict(self) -> dict[str, bool | float | int]:
         """Return frontend-safe creation limits."""
@@ -61,6 +66,7 @@ class CreationLimits:
             "max_uses": self.max_uses,
             "allow_unlimited_uses": self.allow_unlimited_uses,
             "restricted": self.restricted,
+            "max_active_passes": self.max_active_passes,
         }
 
 
@@ -93,9 +99,15 @@ def access_rights(
 
 
 def creation_limits(config: Mapping[str, Any], *, is_admin: bool) -> CreationLimits:
-    """Return configured limits, leaving administrators unrestricted."""
+    """Return caller limits; administrators still share the access-point cap."""
     if is_admin:
-        return CreationLimits(MAX_DURATION_HOURS, MAX_USES, True, False)
+        return CreationLimits(
+            MAX_DURATION_HOURS,
+            MAX_USES,
+            True,
+            False,
+            int(config.get(CONF_MAX_ACTIVE_PASSES, DEFAULT_MAX_ACTIVE_PASSES)),
+        )
     return CreationLimits(
         max_duration_hours=float(
             config.get(
@@ -111,6 +123,11 @@ def creation_limits(config: Mapping[str, Any], *, is_admin: bool) -> CreationLim
             )
         ),
         restricted=True,
+        max_active_passes=int(
+            config.get(
+                CONF_CREATOR_MAX_ACTIVE_PASSES, DEFAULT_CREATOR_MAX_ACTIVE_PASSES
+            )
+        ),
     )
 
 

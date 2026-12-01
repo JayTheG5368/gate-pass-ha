@@ -212,7 +212,7 @@ async def test_revoke_is_recorded_and_activity_can_be_cleared() -> None:
 @pytest.mark.asyncio
 async def test_activity_retains_only_the_latest_200_records() -> None:
     storage = MemoryStorage()
-    manager = PassManager(storage)
+    manager = PassManager(storage, max_active_passes=205)
     await manager.async_load()
 
     for index in range(205):

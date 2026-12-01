@@ -12,6 +12,8 @@
           "guest_port": "Local guest port",
           "public_base_url": "Public base URL (optional)",
           "link_creator_user_ids": "Allowed link creators (optional)",
+          "max_active_passes": "Maximum active and scheduled links for this access point",
+          "creator_max_active_passes": "Maximum active and scheduled links per creator",
           "creator_max_duration_hours": "Creator maximum validity (hours)",
           "creator_max_uses": "Creator maximum use limit",
           "creator_allow_unlimited_uses": "Allow creators unlimited-use links",
@@ -25,7 +27,9 @@
           "guest_port": "Access points may share one port and public URL, or use separate ports and URLs.",
           "public_base_url": "For example {example_url}. Leave empty for an automatically generated local URL.",
           "link_creator_user_ids": "Selected non-administrator users may create, view, and revoke only their own passes for this access point.",
-          "creator_max_duration_hours": "Maximum validity a selected non-administrator may assign. Administrators are unaffected.",
+          "max_active_passes": "Total limit for active and scheduled links, including links created by administrators and automations. Lowering it keeps existing links valid; new links can only be created below the limit.",
+          "creator_max_active_passes": "Additional limit for each selected non-administrator link creator. Administrators and trusted internal automations are exempt from this per-creator limit; the access-point total still applies.",
+          "creator_max_duration_hours": "Maximum validity a selected non-administrator may assign. Administrators are exempt from this validity limit; the total link limit still applies.",
           "creator_max_uses": "Maximum finite use limit a selected non-administrator may assign.",
           "creator_allow_unlimited_uses": "When disabled, selected non-administrators cannot create links with unlimited uses.",
           "expose_last_used_label": "Disabled by default. Enabling it makes the last pass name visible to every user who can read the sensor.",
@@ -84,6 +88,8 @@
       "duplicate_feedback_entities": "Use different entities for movement, open, closed, and the controlled actuator.",
       "feedback_endpoints_required": "Select both open and closed contacts together. Both are required for an end-position goal.",
       "feedback_movement_required": "Select a movement sensor, or clear all sensors and select movement-only confirmation to disable feedback.",
+      "invalid_max_active_passes": "Enter a whole number between 1 and 10000 for the access-point link limit.",
+      "invalid_creator_max_active_passes": "Enter a whole number between 1 and 10000 for the per-creator link limit.",
       "invalid_config": "Check the submitted values."
     }
   },
@@ -99,6 +105,8 @@
           "guest_port": "Local guest port",
           "public_base_url": "Public base URL (optional)",
           "link_creator_user_ids": "Allowed link creators (optional)",
+          "max_active_passes": "Maximum active and scheduled links for this access point",
+          "creator_max_active_passes": "Maximum active and scheduled links per creator",
           "creator_max_duration_hours": "Creator maximum validity (hours)",
           "creator_max_uses": "Creator maximum use limit",
           "creator_allow_unlimited_uses": "Allow creators unlimited-use links",
@@ -112,7 +120,9 @@
           "guest_port": "Access points may share one port and public URL, or use separate ports and URLs.",
           "public_base_url": "For example {example_url}. Leave empty for an automatically generated local URL.",
           "link_creator_user_ids": "Selected non-administrator users may create, view, and revoke only their own passes for this access point.",
-          "creator_max_duration_hours": "Maximum validity a selected non-administrator may assign. Administrators are unaffected.",
+          "max_active_passes": "Total limit for active and scheduled links, including links created by administrators and automations. Lowering it keeps existing links valid; new links can only be created below the limit.",
+          "creator_max_active_passes": "Additional limit for each selected non-administrator link creator. Administrators and trusted internal automations are exempt from this per-creator limit; the access-point total still applies.",
+          "creator_max_duration_hours": "Maximum validity a selected non-administrator may assign. Administrators are exempt from this validity limit; the total link limit still applies.",
           "creator_max_uses": "Maximum finite use limit a selected non-administrator may assign.",
           "creator_allow_unlimited_uses": "When disabled, selected non-administrators cannot create links with unlimited uses.",
           "expose_last_used_label": "Disabled by default. Enabling it makes the last pass name visible to every user who can read the sensor.",
@@ -171,7 +181,17 @@
       "duplicate_feedback_entities": "Use different entities for movement, open, closed, and the controlled actuator.",
       "feedback_endpoints_required": "Select both open and closed contacts together. Both are required for an end-position goal.",
       "feedback_movement_required": "Select a movement sensor, or clear all sensors and select movement-only confirmation to disable feedback.",
+      "invalid_max_active_passes": "Enter a whole number between 1 and 10000 for the access-point link limit.",
+      "invalid_creator_max_active_passes": "Enter a whole number between 1 and 10000 for the per-creator link limit.",
       "invalid_config": "Check the submitted values."
+    }
+  },
+  "exceptions": {
+    "access_point_limit": {
+      "message": "This access point has reached its limit of {limit} active and scheduled links. Revoke your own links that are no longer needed, or contact an administrator."
+    },
+    "creator_limit": {
+      "message": "You have reached your limit of {limit} active and scheduled links. Revoke your own links that are no longer needed, or wait for an existing link to expire."
     }
   },
   "services": {

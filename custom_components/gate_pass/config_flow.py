@@ -18,6 +18,7 @@ from .const import (
     CONF_CLOSED_ACTIVE_STATE,
     CONF_CLOSED_ENTITY_ID,
     CONF_CREATOR_ALLOW_UNLIMITED_USES,
+    CONF_CREATOR_MAX_ACTIVE_PASSES,
     CONF_CREATOR_MAX_DURATION_HOURS,
     CONF_CREATOR_MAX_USES,
     CONF_DEFAULT_DURATION_HOURS,
@@ -27,6 +28,7 @@ from .const import (
     CONF_FEEDBACK_GOAL,
     CONF_GUEST_PORT,
     CONF_LINK_CREATOR_USER_IDS,
+    CONF_MAX_ACTIVE_PASSES,
     CONF_MOVEMENT_ACTIVE_STATE,
     CONF_MOVEMENT_ENTITY_ID,
     CONF_MOVEMENT_TIMEOUT,
@@ -42,12 +44,14 @@ from .const import (
     DEFAULT_ACTION_LABEL,
     DEFAULT_CLOSED_ACTIVE_STATE,
     DEFAULT_CREATOR_ALLOW_UNLIMITED_USES,
+    DEFAULT_CREATOR_MAX_ACTIVE_PASSES,
     DEFAULT_CREATOR_MAX_DURATION_HOURS,
     DEFAULT_CREATOR_MAX_USES,
     DEFAULT_DURATION_HOURS,
     DEFAULT_EXPOSE_LAST_USED_LABEL,
     DEFAULT_FEEDBACK_GOAL,
     DEFAULT_GUEST_PORT,
+    DEFAULT_MAX_ACTIVE_PASSES,
     DEFAULT_MAX_USES,
     DEFAULT_MOVEMENT_ACTIVE_STATE,
     DEFAULT_MOVEMENT_TIMEOUT,
@@ -55,6 +59,7 @@ from .const import (
     DEFAULT_OPEN_ACTIVE_STATE,
     DEFAULT_TRAVEL_TIMEOUT,
     DOMAIN,
+    MAX_ACTIVE_PASSES,
 )
 from .feedback_config import FEEDBACK_KEYS, normalize_feedback_config
 from .permissions import normalize_user_ids
@@ -237,6 +242,17 @@ def _schema(
                 CONF_PUBLIC_BASE_URL,
                 default=current.get(CONF_PUBLIC_BASE_URL, ""),
             ): selector.TextSelector(),
+            vol.Required(
+                CONF_MAX_ACTIVE_PASSES,
+                default=current.get(CONF_MAX_ACTIVE_PASSES, DEFAULT_MAX_ACTIVE_PASSES),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=MAX_ACTIVE_PASSES,
+                    step=1,
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            ),
             vol.Optional(
                 CONF_LINK_CREATOR_USER_IDS,
                 default=normalize_user_ids(current.get(CONF_LINK_CREATOR_USER_IDS, [])),
@@ -245,6 +261,19 @@ def _schema(
                     options=_link_creator_options(users or [], current),
                     mode=selector.SelectSelectorMode.DROPDOWN,
                     multiple=True,
+                )
+            ),
+            vol.Required(
+                CONF_CREATOR_MAX_ACTIVE_PASSES,
+                default=current.get(
+                    CONF_CREATOR_MAX_ACTIVE_PASSES, DEFAULT_CREATOR_MAX_ACTIVE_PASSES
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=1,
+                    max=MAX_ACTIVE_PASSES,
+                    step=1,
+                    mode=selector.NumberSelectorMode.BOX,
                 )
             ),
             vol.Required(
@@ -418,6 +447,18 @@ def _feedback_schema(
     return vol.Schema(fields)
 
 
+def _normalize_active_pass_limit(value: Any, reason: str) -> int:
+    """Accept only bounded integral numbers, including whole UI floats."""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not 1 <= value <= MAX_ACTIVE_PASSES
+        or value != int(value)
+    ):
+        raise vol.Invalid(reason)
+    return int(value)
+
+
 def _validate(user_input: dict[str, Any]) -> dict[str, Any]:
     """Normalize and validate submitted configuration."""
     result = dict(user_input)
@@ -431,6 +472,19 @@ def _validate(user_input: dict[str, Any]) -> dict[str, Any]:
     result[CONF_LINK_CREATOR_USER_IDS] = normalize_user_ids(
         result.get(CONF_LINK_CREATOR_USER_IDS, [])
     )
+    for key, default, reason in (
+        (
+            CONF_MAX_ACTIVE_PASSES,
+            DEFAULT_MAX_ACTIVE_PASSES,
+            "invalid_max_active_passes",
+        ),
+        (
+            CONF_CREATOR_MAX_ACTIVE_PASSES,
+            DEFAULT_CREATOR_MAX_ACTIVE_PASSES,
+            "invalid_creator_max_active_passes",
+        ),
+    ):
+        result[key] = _normalize_active_pass_limit(result.get(key, default), reason)
     result[CONF_CREATOR_MAX_DURATION_HOURS] = float(
         result.get(
             CONF_CREATOR_MAX_DURATION_HOURS,
@@ -492,6 +546,10 @@ def _set_flow_error(errors: dict[str, str], err: vol.Invalid) -> None:
         errors[CONF_SERVICE] = "domain_mismatch"
     elif reason == "no_compatible_service":
         errors[CONF_ENTITY_ID] = "no_compatible_service"
+    elif reason == "invalid_max_active_passes":
+        errors[CONF_MAX_ACTIVE_PASSES] = reason
+    elif reason == "invalid_creator_max_active_passes":
+        errors[CONF_CREATOR_MAX_ACTIVE_PASSES] = reason
     else:
         errors["base"] = "invalid_config"
 

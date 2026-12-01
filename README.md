@@ -26,6 +26,7 @@ points without exposing general Home Assistant controls to guests.
 - Optional multiple access points with a shared or separate public URL and port
 - Temporary guest links with expiry and optional use limits
 - Immediate or scheduled activation
+- Configurable limits on active and scheduled links per access point and creator
 - QR code and link generation in a Lovelace card
 - Mobile-friendly validity and use selectors
 - Individual and bulk revocation with confirmation
@@ -77,7 +78,9 @@ for every additional access point.
 | Guest action | `button.press` | Detected automatically; shown as a choice only when several safe actions match |
 | Local guest port | `8922` | Port used only by the guest web server |
 | Public base URL | `https://gate.example.com` | Public HTTPS origin, without a path |
+| Maximum active and scheduled links for this access point | `100` | Total link limit, including administrators and automations; whole numbers from 1 to 10000 |
 | Allowed link creators | `Family member` | Optional non-admin users who may manage their own links |
+| Maximum active and scheduled links per creator | `20` | Additional limit for each selected non-admin creator; whole numbers from 1 to 10000 |
 | Creator maximum validity | `24` | Optional maximum hours for non-admin link creators |
 | Creator maximum use limit | `5` | Optional maximum finite uses for non-admin link creators |
 | Allow creator unlimited use | `Off` | Whether non-admin creators may select unlimited uses |
@@ -104,11 +107,10 @@ Assistant user. Administrators can still manage every link and the complete
 activity history. Existing links without owner information remain
 administrator-only.
 
-The creator limits apply only to selected non-administrator link creators.
-Administrators and trusted internal Home Assistant automations retain the full
-service limits. Existing installations remain compatible because the initial
-creator limits match the previous maximums until an administrator tightens
-them.
+The creator validity and per-link use limits apply only to selected
+non-administrator link creators. Administrators and trusted internal Home
+Assistant automations are exempt from those personal limits. New links from
+every creator remain subject to the access-point link limit described below.
 
 Notification devices are optional. The multi-select lists the currently
 registered device-specific `notify.*` services and still accepts a manual
@@ -119,6 +121,31 @@ delivery, confirmed movement, confirmed end positions, and incomplete results.
 Notification failures never undo or
 consume an additional access action, and one unavailable device does not block
 the remaining devices.
+
+### Active and scheduled link limits
+
+Each access point allows **100 active and scheduled links** by default. Each
+selected non-administrator link creator additionally has a default limit of
+**20 own links** at that access point. Configure both limits in setup or options
+using whole numbers from **1 to 10000**. The access-point total applies to links
+created by administrators and trusted internal automations as well. They are
+exempt from the personal link-count limit.
+
+A link counts while it is active, unexpired, and has remaining uses. Scheduled
+links count before their activation time. Expired, revoked, and exhausted links
+do not count. These creation limits are separate from the number of times an
+individual link may be used and from the retention of terminal pass records.
+
+Lowering a limit preserves all existing links, even when their count already
+exceeds the new setting. Only new creation is refused until the count is below
+every applicable limit. Revoke own links that are no longer needed or wait for
+them to expire. If the access-point total is full because of other creators'
+links, contact an administrator.
+
+The checks run server-side together with creation under the same lock, so
+parallel Home Assistant service calls cannot exceed the configured limits.
+The Lovelace card shows the applicable limits and a localized error when a new
+link cannot be created. Direct service calls enforce the same limits.
 
 ### Optional gate feedback
 
@@ -223,10 +250,10 @@ its access point.
 ### Multiple access points
 
 Each integration entry has its own action, pass storage, defaults, notification
-settings, and public base URL. Access points may share the same local guest port;
-Gate Pass then runs one server and routes each scoped link to the correct fixed
-action. Existing single-access installations and links created before version
-0.4 are migrated and remain compatible.
+settings, link limits, and public base URL. Access points may share the same local
+guest port; Gate Pass then runs one server and routes each scoped link to the
+correct fixed action. Existing single-access installations and links created
+before version 0.4 are migrated and remain compatible.
 
 For one public hostname, configure the same port and public base URL on every
 entry. For separate hostnames, set a different public base URL per entry. Those
@@ -302,7 +329,8 @@ version and reload the frontend to avoid a cached card bundle.
 
 Gate Pass actions enforce the permissions configured for the selected access
 point. Administrators and trusted internal Home Assistant calls retain full
-access. Allowed non-admin link creators can call `list_access_points`,
+management access; creating a new pass still obeys the access-point link limit.
+Allowed non-admin link creators can call `list_access_points`,
 `create_pass`, `list_passes`, `list_activity`, and `revoke_pass`, with results
 restricted to their own links. Exporting or clearing activity and revoking all
 links remain administrator-only.
@@ -370,6 +398,9 @@ reporting.
   hard refresh after updating its version query.
 - **The public page loads but the action fails:** Verify that the configured
   entity exists and that the selected Home Assistant action is available.
+- **A new link cannot be created because a limit was reached:** Active and
+  scheduled links both count. Revoke own unused links or wait for expiry; ask
+  an administrator if the access-point total is occupied by other creators.
 
 Open reproducible problems in the
 [issue tracker](https://github.com/JayTheG5368/gate-pass-ha/issues). Do not post
