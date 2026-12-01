@@ -742,7 +742,11 @@ class GuestServer:
                     "pending": True,
                     "confirmed": operation.monitor.confirmed,
                     "message": (
-                        "Torbewegung bestätigt – warte auf Zielendlage."
+                        (
+                            "Torbewegung bestätigt – Ergebnis wird verarbeitet."
+                            if operation.monitor.goal == "movement"
+                            else "Torbewegung bestätigt – warte auf Zielendlage."
+                        )
                         if operation.monitor.confirmed
                         else "Befehl wird verarbeitet – warte auf Torbewegung."
                     ),
