@@ -254,6 +254,23 @@ def _schema(
                 )
             ),
             vol.Optional(
+                "resident_user_ids", default=current.get("resident_user_ids", [])
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=u.id, label=u.name or u.id)
+                        for u in users or []
+                        if u.is_active and not u.system_generated
+                    ],
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(
+                "arrival_zone",
+                description={"suggested_value": current.get("arrival_zone")},
+            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="zone")),
+            vol.Optional(
                 CONF_LINK_CREATOR_USER_IDS,
                 default=normalize_user_ids(current.get(CONF_LINK_CREATOR_USER_IDS, [])),
             ): selector.SelectSelector(
@@ -462,6 +479,8 @@ def _normalize_active_pass_limit(value: Any, reason: str) -> int:
 def _validate(user_input: dict[str, Any]) -> dict[str, Any]:
     """Normalize and validate submitted configuration."""
     result = dict(user_input)
+    result.setdefault("arrival_zone", "")
+    result.setdefault("resident_user_ids", [])
     result[CONF_ACCESS_NAME] = str(result[CONF_ACCESS_NAME]).strip()
     result[CONF_ACTION_LABEL] = str(result[CONF_ACTION_LABEL]).strip()
     result[CONF_ENTITY_ID] = str(result[CONF_ENTITY_ID]).strip().lower()
@@ -582,6 +601,26 @@ class _FeedbackFlowMixin:
                 feedback = normalize_feedback_config(
                     {**user_input, CONF_ENTITY_ID: pending[CONF_ENTITY_ID]}
                 )
+                if pending.get("resident_user_ids"):
+                    service = pending[CONF_SERVICE]
+                    if (
+                        not pending.get("arrival_zone")
+                        or service
+                        not in (
+                            "cover.open_cover",
+                            "button.press",
+                            "input_button.press",
+                        )
+                        or feedback.get("feedback_goal") == "closed"
+                        or (
+                            service != "cover.open_cover"
+                            and not (
+                                feedback.get(CONF_MOVEMENT_ENTITY_ID)
+                                and feedback.get(CONF_CLOSED_ENTITY_ID)
+                            )
+                        )
+                    ):
+                        raise vol.Invalid("invalid_arrival")
             except vol.Invalid as err:
                 errors[str(err.path[0]) if err.path else "base"] = err.msg
             else:

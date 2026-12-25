@@ -11,6 +11,8 @@
           "entity_id": "Target entity",
           "guest_port": "Local guest port",
           "public_base_url": "Public base URL (optional)",
+          "resident_user_ids": "Residents allowed to use arrivals",
+          "arrival_zone": "Arrival zone",
           "link_creator_user_ids": "Allowed link creators (optional)",
           "max_active_passes": "Maximum active and scheduled links for this access point",
           "creator_max_active_passes": "Maximum active and scheduled links per creator",
@@ -83,6 +85,7 @@
       "no_compatible_service": "No compatible entity-only action is currently available for this entity.",
       "invalid_feedback_entity": "Select a binary_sensor entity reporting the physical gate state.",
       "invalid_feedback_state": "Select the raw state on or off.",
+      "invalid_arrival": "Check zone and opening action. Buttons require movement and closed sensors.",
       "invalid_feedback_goal": "Select movement, fully open, or fully closed.",
       "invalid_feedback_timeout": "Enter 1–120 seconds for movement or 1–600 seconds for travel.",
       "duplicate_feedback_entities": "Use different entities for movement, open, closed, and the controlled actuator.",
@@ -104,6 +107,8 @@
           "entity_id": "Target entity",
           "guest_port": "Local guest port",
           "public_base_url": "Public base URL (optional)",
+          "resident_user_ids": "Residents allowed to use arrivals",
+          "arrival_zone": "Arrival zone",
           "link_creator_user_ids": "Allowed link creators (optional)",
           "max_active_passes": "Maximum active and scheduled links for this access point",
           "creator_max_active_passes": "Maximum active and scheduled links per creator",
@@ -176,6 +181,7 @@
       "no_compatible_service": "No compatible entity-only action is currently available for this entity.",
       "invalid_feedback_entity": "Select a binary_sensor entity reporting the physical gate state.",
       "invalid_feedback_state": "Select the raw state on or off.",
+      "invalid_arrival": "Check zone and opening action. Buttons require movement and closed sensors.",
       "invalid_feedback_goal": "Select movement, fully open, or fully closed.",
       "invalid_feedback_timeout": "Enter 1–120 seconds for movement or 1–600 seconds for travel.",
       "duplicate_feedback_entities": "Use different entities for movement, open, closed, and the controlled actuator.",
@@ -195,6 +201,36 @@
     }
   },
   "services": {
+    "resident_settings": {
+      "name": "My arrival settings",
+      "description": "Omit all fields to read your rules. Supply every field to save.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Access point"
+        },
+        "phone": {
+          "name": "Companion entry ID"
+        },
+        "enabled": {
+          "name": "Enabled"
+        },
+        "android_auto": {
+          "name": "Require Android Auto"
+        },
+        "notify": {
+          "name": "Notify"
+        },
+        "start": {
+          "name": "Start"
+        },
+        "end": {
+          "name": "End"
+        },
+        "cooldown": {
+          "name": "Cooldown (minutes)"
+        }
+      }
+    },
     "list_access_points": {
       "name": "List access points",
       "description": "Returns all loaded Gate Pass access points for cards and automations."

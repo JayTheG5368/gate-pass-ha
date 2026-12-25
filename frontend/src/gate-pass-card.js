@@ -1074,3 +1074,103 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: 'gate-pass-card', name: 'Gate Pass', description: 'Temporary links for preconfigured Home Assistant access actions', preview: false,
 });
+
+// Separate card so residents never need access to guest management.
+class GatePassArrivalCard extends LitElement {
+  static get properties() {
+    return { points: {state:true}, busy: {state:true}, message: {state:true}, draft: {state:true}, selected: {state:true} };
+  }
+
+  static getStubConfig() { return {}; }
+
+  setConfig(config) { this.fixed = config.access_point; }
+
+  set hass(value) {
+    const changed = this._hass?.user?.id !== value.user?.id || this._hass?.connection !== value.connection;
+    this._hass = value;
+    if (changed) {
+      this.points = [];
+      this.selected = '';
+      this.request();
+    }
+  }
+
+  get de() { return this._hass?.language?.startsWith('de'); }
+  get point() { return this.points?.find(p => p.config_entry_id === this.selected); }
+
+  select(id) {
+    this.selected = id;
+    this.message = '';
+    this.draft = {phone:'',enabled:false,android_auto:false,notify:false,start:'00:00',end:'00:00',cooldown:10,...this.point?.rule};
+  }
+
+  async request(data = {}) {
+    const serial = this.serial = (this.serial || 0) + 1;
+    this.busy = true;
+    this.message = '';
+    try {
+      const result = await this._hass.callWS({type:'call_service',domain:'gate_pass',service:'resident_settings',service_data:data,return_response:true});
+      if (serial !== this.serial) return;
+      this.points = (result.response?.points || []).filter(p => !this.fixed || p.config_entry_id === this.fixed);
+      this.select(this.point ? this.selected : this.points[0]?.config_entry_id);
+      if (data.config_entry_id) this.message = this.de ? 'Gespeichert' : 'Saved';
+    } catch (error) {
+      if (serial === this.serial) this.message = error.message || (this.de ? 'Anfrage fehlgeschlagen' : 'Request failed');
+    } finally {
+      if (serial === this.serial) this.busy = false;
+    }
+  }
+
+  save(event) {
+    event.preventDefault();
+    const {phone,enabled,android_auto,notify,start,end,cooldown} = this.draft;
+    return this.request({config_entry_id:this.selected,phone,enabled,android_auto,notify,start,end,cooldown:Number(cooldown)});
+  }
+
+  render() {
+    const de = this.de, p = this.point, d = this.draft;
+    const device = p?.devices.find(item => item.id === d.phone);
+    const set = (key,value) => { this.draft = {...d,[key]:value}; };
+    const check = (key,title,available=true) => html`<label class="row"><input type="checkbox" .checked=${d[key]} ?disabled=${!available && !d[key]} @change=${e=>set(key,e.target.checked)}>${title}</label>`;
+    return html`<ha-card .header=${de?'Meine Torautomatik':'My gate arrivals'}>
+      <div class="card-content">
+        ${p ? html`<form @submit=${this.save}><fieldset ?disabled=${this.busy}>
+          <label>${de?'Zugangspunkt':'Access point'}
+            <select @change=${e=>this.select(e.target.value)}>${this.points.map(item=>html`<option value=${item.config_entry_id} .selected=${item===p}>${item.name}</option>`)}</select>
+          </label>
+          <small>${de?'Zone':'Zone'} · ${p.zone}</small>
+          ${check('enabled',de?'Beim Ankommen öffnen':'Open on arrival')}
+          <label>Smartphone<select @change=${e=>set('phone',e.target.value)}>
+            <option value="" .selected=${!device}>${de?'Handy auswählen':'Select phone'}</option>
+            ${p.devices.map(item=>html`<option value=${item.id} .selected=${device===item}>${item.name} · ${item.id.slice(-5)}</option>`)}
+          </select></label>
+          ${!device ? html`<small>${de?'Companion-App mit eigenem Konto anmelden und Standort freigeben.':'Sign into Companion with your account and allow location access.'}</small>` : ''}
+          ${check('android_auto',de?'Nur mit Android Auto':'Require Android Auto',!!device?.auto)}
+          ${check('notify',de?'Handy benachrichtigen':'Notify phone',!!device?.notify)}
+          <div class="row">${['start','end'].map((key,i)=>html`<label>${(de?['Von','Bis']:['From','Until'])[i]}<input required type="time" .value=${d[key]} @change=${e=>set(key,e.target.value)}></label>`)}</div>
+          <small>${de?'Gleiche Zeiten gelten ganztägig.':'Equal times mean all day.'}</small>
+          <label>${de?'Sperrzeit (Minuten)':'Cooldown (minutes)'}<input type="number" min="1" max="1440" required .value=${String(d.cooldown)} @change=${e=>set('cooldown',e.target.value)}></label>
+          ${p.last_attempt?html`<small>${de?'Letzter Versuch':'Last attempt'} · ${new Date(p.last_attempt*1000).toLocaleString()}</small>`:''}
+          <button ?disabled=${d.enabled && (!device || (d.android_auto&&!device.auto) || (d.notify&&!device.notify))}>${de?'Speichern':'Save'}</button>
+        </fieldset></form>` : this.busy ? '…' : de?'Kein Zugang freigegeben.':'No access granted.'}
+        <div role="status">${this.message}</div>
+        <button class="reload" ?disabled=${this.busy} @click=${()=>this.request()}>${de?'Neu laden':'Reload'}</button>
+      </div></ha-card>`;
+  }
+
+  static styles = css`
+    fieldset,label { display:grid; gap:8px; border:0; margin:0; padding:0; min-width:0 }
+    fieldset { gap:16px }
+    small { color:var(--secondary-text-color) }
+    .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+    .row label { flex:1 }
+    input,select,button { font:inherit; min-width:0; padding:10px; border-radius:8px; border:1px solid var(--divider-color); background:var(--card-background-color); color:inherit }
+    input[type=checkbox] { width:20px; height:20px; accent-color:var(--primary-color) }
+    button { cursor:pointer; background:var(--primary-color); color:var(--text-primary-color) }
+    button:disabled { opacity:.5 }
+    .reload { background:none; color:var(--primary-color); margin-top:10px }
+    [role=status] { margin-top:12px }
+  `;
+}
+if (!customElements.get('gate-pass-arrival-card')) customElements.define('gate-pass-arrival-card',GatePassArrivalCard);
+window.customCards.push({type:'gate-pass-arrival-card',name:'Gate Pass · Meine Torautomatik',description:'Personal Companion App arrival settings',preview:false});

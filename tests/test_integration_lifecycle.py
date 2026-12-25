@@ -28,6 +28,10 @@ from .test_server_http import SnapshotStorage
 
 @pytest.fixture
 def integration(monkeypatch):
+    from custom_components.gate_pass import arrivals
+
+    monkeypatch.setattr(arrivals, "Store", lambda *a: SnapshotStorage())
+
     def module(name, **attributes):
         value = ModuleType(name)
         value.__dict__.update(attributes)

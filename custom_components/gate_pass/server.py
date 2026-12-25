@@ -772,13 +772,15 @@ class GuestServer:
 
     @staticmethod
     def _outcome_payload(
-        record: dict[str, Any],
+        record: dict[str, Any] | None,
         outcome: str,
         *,
         consumed: bool,
         confirmed: bool = False,
         completed: bool = False,
     ) -> dict[str, Any]:
+        if record is None:
+            return {"outcome": outcome}
         max_uses = int(record["max_uses"])
         message = OUTCOME_MESSAGES[outcome]
         if confirmed and outcome in {
@@ -801,16 +803,54 @@ class GuestServer:
             ),
         }
 
+    async def async_arrival(self, entry_id: str) -> str:
+        """Share hardware locking and feedback without consuming any guest pass."""
+        target = self._access_points.get(entry_id)
+        if not target or self._stopping or entry_id in self._closing_entries:
+            return "unavailable"
+        config = target.config
+        actuator = str(config[CONF_ENTITY_ID])
+        if config[CONF_SERVICE] == "cover.open_cover":
+            if not self.hass.states.is_state(actuator, "closed"):
+                return "not_closed"
+        elif config[CONF_SERVICE] in ("button.press", "input_button.press"):
+            if (
+                not config.get(CONF_MOVEMENT_ENTITY_ID)
+                or not config.get("closed_entity_id")
+                or not self.hass.states.is_state(
+                    config["closed_entity_id"], config.get("closed_active_state", "on")
+                )
+            ):
+                return "not_closed"
+        else:
+            return "unsupported"
+        try:
+            monitor = (
+                FeedbackMonitor(self.hass, config)
+                if config.get(CONF_MOVEMENT_ENTITY_ID)
+                else None
+            )
+        except FeedbackError as exc:
+            return exc.code
+        resources = {actuator}
+        if monitor:
+            resources.update(monitor.entity_ids)
+        if self._busy_resources.intersection(resources):
+            return "busy"
+        self._busy_resources.update(resources)
+        _, result = await self._async_execute(target, None, resources, monitor=monitor)
+        return result["outcome"]
+
     async def _async_execute(
         self,
         target: GuestAccessPoint,
-        guest_pass: dict[str, Any],
+        guest_pass: dict[str, Any] | None,
         resources: set[str],
         *,
         monitor: FeedbackMonitor | None,
     ) -> tuple[int, dict[str, Any]]:
         """Send exactly once and separate consumed attempts from verified results."""
-        pass_id = guest_pass["pass_id"]
+        pass_id = guest_pass["pass_id"] if guest_pass is not None else None
         dispatched = False
         accounting_started = False
         try:
@@ -821,7 +861,11 @@ class GuestServer:
                 )
             if monitor is not None:
                 try:
-                    initial = await monitor.async_preflight()
+                    initial = (
+                        monitor.preflight()
+                        if guest_pass is None
+                        else await monitor.async_preflight()
+                    )
                     if initial is not None:
                         return 200, self._outcome_payload(
                             guest_pass,
@@ -891,6 +935,8 @@ class GuestServer:
                     if monitor is not None
                     else FeedbackResult("command_sent", False, False)
                 )
+            if guest_pass is None:
+                return 200, {"outcome": result.outcome}
             accounting_started = True
             committed = await target.manager.async_commit_use(
                 pass_id,
@@ -936,7 +982,7 @@ class GuestServer:
             try:
                 if monitor is not None:
                     monitor.close()
-                if not accounting_started:
+                if guest_pass is not None and not accounting_started:
                     if dispatched:
                         # Cancellation or an unexpected failure after dispatch is
                         # ambiguous. Persist it before releasing shared hardware.

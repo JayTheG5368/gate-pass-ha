@@ -1,5 +1,6 @@
 {
   "services": {
+    "resident_settings": {"service": "mdi:home-map-marker"},
     "create_pass": {"service": "mdi:ticket-confirmation-outline"},
     "list_access_points": {"service": "mdi:door-open"},
     "list_passes": {"service": "mdi:format-list-bulleted"},
