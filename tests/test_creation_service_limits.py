@@ -49,6 +49,10 @@ class PermissionErrorWithContext(PermissionError):
 
 @pytest.fixture
 def integration(monkeypatch):
+    from custom_components.gate_pass import arrivals
+
+    monkeypatch.setattr(arrivals, "Store", lambda *a: SnapshotStorage())
+
     def module(name, **attributes):
         value = ModuleType(name)
         value.__dict__.update(attributes)
@@ -365,3 +369,44 @@ async def test_actual_entry_setup_passes_merged_capacity_to_manager(
 
     assert constructor.call_args.kwargs["max_active_passes"] == expected
     assert await integration.async_unload_entry(app.hass, entry)
+
+
+async def test_resident_service_is_scoped_to_caller(app, monkeypatch):
+    from custom_components.gate_pass import arrivals
+
+    access = await app.add_access_point()
+    app.hass.auth.async_get_user = AsyncMock(
+        return_value=SimpleNamespace(is_active=True, system_generated=False)
+    )
+    access.runtime.config.update(
+        resident_user_ids=["creator-a"], arrival_zone="zone.home"
+    )
+    access.runtime.arrivals = arrivals.Arrivals(app.hass, access.runtime)
+    monkeypatch.setattr(arrivals, "phones", lambda h, u: {})
+    data = {
+        "config_entry_id": "one",
+        "phone": "",
+        "enabled": False,
+        "android_auto": False,
+        "notify": False,
+        "start": "00:00",
+        "end": "00:00",
+        "cooldown": 10,
+    }
+    call = app.services.call
+    assert (await call("resident_settings", user="outsider"))["points"] == []
+    with pytest.raises(PermissionError):
+        await call("resident_settings", user=None)
+    with pytest.raises(PermissionError):
+        await call("resident_settings", user="creator-b", data=data)
+    for extra in [
+        {"user_id": "creator-b"},
+        {"cooldown": 0},
+        {"start": "24:00"},
+        {"entity_id": "button.other"},
+    ]:
+        with pytest.raises(vol.Invalid):
+            await call("resident_settings", data={**data, **extra})
+    response = await call("resident_settings", data=data)
+    assert response["points"][0]["rule"]["enabled"] is False
+    assert (await call("resident_settings")) == response

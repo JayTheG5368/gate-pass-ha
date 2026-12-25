@@ -11,6 +11,8 @@
           "entity_id": "Ziel-Entity",
           "guest_port": "Lokaler Gast-Port",
           "public_base_url": "Öffentliche Basis-URL (optional)",
+          "resident_user_ids": "Bewohner mit Ankunftsautomatik",
+          "arrival_zone": "Ankunftszone",
           "link_creator_user_ids": "Erlaubte Link-Ersteller (optional)",
           "max_active_passes": "Maximale aktive und geplante Links dieses Zugangspunkts",
           "creator_max_active_passes": "Maximale aktive und geplante Links je Ersteller",
@@ -83,6 +85,7 @@
       "no_compatible_service": "Für diese Entity ist derzeit keine kompatible Aktion verfügbar, die nur eine Entity benötigt.",
       "invalid_feedback_entity": "Wähle eine binary_sensor-Entität, die den physischen Torzustand meldet.",
       "invalid_feedback_state": "Wähle den Rohzustand on oder off.",
+      "invalid_arrival": "Zone und Öffnungsaktion prüfen. Taster benötigen Bewegungs- und Geschlossen-Sensor.",
       "invalid_feedback_goal": "Wähle Bewegung, vollständig offen oder vollständig geschlossen.",
       "invalid_feedback_timeout": "Gib 1–120 Sekunden für Bewegung oder 1–600 Sekunden für die Fahrt ein.",
       "duplicate_feedback_entities": "Verwende unterschiedliche Entitäten für Bewegung, offen, geschlossen und den angesteuerten Aktor.",
@@ -104,6 +107,8 @@
           "entity_id": "Ziel-Entity",
           "guest_port": "Lokaler Gast-Port",
           "public_base_url": "Öffentliche Basis-URL (optional)",
+          "resident_user_ids": "Bewohner mit Ankunftsautomatik",
+          "arrival_zone": "Ankunftszone",
           "link_creator_user_ids": "Erlaubte Link-Ersteller (optional)",
           "max_active_passes": "Maximale aktive und geplante Links dieses Zugangspunkts",
           "creator_max_active_passes": "Maximale aktive und geplante Links je Ersteller",
@@ -176,6 +181,7 @@
       "no_compatible_service": "Für diese Entity ist derzeit keine kompatible Aktion verfügbar, die nur eine Entity benötigt.",
       "invalid_feedback_entity": "Wähle eine binary_sensor-Entität, die den physischen Torzustand meldet.",
       "invalid_feedback_state": "Wähle den Rohzustand on oder off.",
+      "invalid_arrival": "Zone und Öffnungsaktion prüfen. Taster benötigen Bewegungs- und Geschlossen-Sensor.",
       "invalid_feedback_goal": "Wähle Bewegung, vollständig offen oder vollständig geschlossen.",
       "invalid_feedback_timeout": "Gib 1–120 Sekunden für Bewegung oder 1–600 Sekunden für die Fahrt ein.",
       "duplicate_feedback_entities": "Verwende unterschiedliche Entitäten für Bewegung, offen, geschlossen und den angesteuerten Aktor.",
@@ -195,6 +201,36 @@
     }
   },
   "services": {
+    "resident_settings": {
+      "name": "Meine Torautomatik",
+      "description": "Ohne Angaben eigene Regeln laden. Zum Speichern alle Felder angeben.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Zugangspunkt"
+        },
+        "phone": {
+          "name": "Companion-App-ID"
+        },
+        "enabled": {
+          "name": "Aktiv"
+        },
+        "android_auto": {
+          "name": "Android Auto erforderlich"
+        },
+        "notify": {
+          "name": "Benachrichtigung"
+        },
+        "start": {
+          "name": "Von"
+        },
+        "end": {
+          "name": "Bis"
+        },
+        "cooldown": {
+          "name": "Sperrzeit (Minuten)"
+        }
+      }
+    },
     "list_access_points": {
       "name": "Zugangspunkte auflisten",
       "description": "Gibt alle geladenen Gate-Pass-Zugangspunkte für Karten und Automationen zurück."

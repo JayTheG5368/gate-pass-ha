@@ -230,3 +230,23 @@ async def test_cancelled_action_consumes_ambiguous_attempt_and_unblocks_shutdown
         await task
     await asyncio.wait_for(guest.manager.async_shutdown(), 2)
     assert guest.storage.data["passes"][0]["use_count"] == 1
+
+
+async def test_resident_dispatch_and_hardware_lock(guest):
+    server = guest.server
+    guest.hass.states.is_state = Mock(return_value=True)
+    assert await server.async_arrival("one") == "not_closed"
+    guest.config.update(entity_id="cover.gate", service="cover.open_cover")
+    guest.hass.states.get.return_value.state = "closed"
+    server._busy_resources.add("cover.gate")
+    assert await server.async_arrival("one") == "busy"
+    server._busy_resources.clear()
+    guest.hass.states.is_state.return_value = False
+    assert await server.async_arrival("one") == "not_closed"
+    guest.hass.states.is_state.return_value = True
+    assert await server.async_arrival("one") == "command_sent"
+    guest.hass.services.async_call.assert_awaited_once_with(
+        "cover", "open_cover", {"entity_id": "cover.gate"}, blocking=True
+    )
+    assert not server._busy_resources
+    assert await guest.manager.async_list_active() == []

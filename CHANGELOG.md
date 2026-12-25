@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.7.0 (2026-12-25)
+
+- Add opt-in personal arrival rules and a German/English dashboard card.
+- Restrict phone selection to the caller's Companion registrations. Keep
+  resident permissions separate from guest link management.
+- Share physical feedback and gate locking with guest operations. Support
+  Android Auto, time windows, personal cooldowns and phone notifications.
+
+### Included changes since 0.5.2 (previously planned for 0.6.0)
 
 ### Added
 

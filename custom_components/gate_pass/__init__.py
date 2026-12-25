@@ -28,6 +28,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from .arrivals import Arrivals
 from .const import (
     ATTR_CONFIG_ENTRY_ID,
     ATTR_DURATION_HOURS,
@@ -88,6 +89,7 @@ class GatePassRuntime:
     config: dict[str, Any]
     manager: PassManager
     server: GuestServer
+    arrivals: Arrivals | None = None
 
 
 @dataclass(frozen=True)
@@ -298,6 +300,53 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         response = {"success": True, "count": count}
         return response if call.return_response else None
 
+    async def resident_settings(call: ServiceCall) -> ServiceResponse:
+        uid = call.context.user_id
+        user = await hass.auth.async_get_user(uid) if uid else None
+        if not user or not user.is_active or user.system_generated:
+            raise Unauthorized(context=call.context)
+        if call.data:
+            manager = _get_runtime(hass, call).arrivals
+            if not manager or not manager.allowed(uid):
+                raise Unauthorized(context=call.context)
+            try:
+                await manager.save(
+                    uid,
+                    {k: v for k, v in call.data.items() if k != ATTR_CONFIG_ENTRY_ID},
+                )
+            except ValueError as exc:
+                raise ServiceValidationError(str(exc)) from exc
+        return {
+            "points": [
+                r.arrivals.view(uid)
+                for r in _runtimes(hass).values()
+                if r.arrivals and r.arrivals.allowed(uid)
+            ]
+        }
+
+    clock = vol.All(str, vol.Match(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"))
+    hass.services.async_register(
+        DOMAIN,
+        "resident_settings",
+        resident_settings,
+        schema=vol.Schema(
+            vol.Any(
+                {},
+                {
+                    vol.Required(ATTR_CONFIG_ENTRY_ID): str,
+                    vol.Required("phone"): str,
+                    vol.Required("enabled"): bool,
+                    vol.Required("android_auto"): bool,
+                    vol.Required("notify"): bool,
+                    vol.Required("start"): clock,
+                    vol.Required("end"): clock,
+                    vol.Required("cooldown"): vol.All(int, vol.Range(min=1, max=1440)),
+                },
+            )
+        ),
+        supports_response=SupportsResponse.ONLY,
+    )
+
     runtime_field = {vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string}
     hass.services.async_register(
         DOMAIN,
@@ -402,9 +451,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime = GatePassRuntime(entry.entry_id, merged_config, manager, server)
     runtimes[entry.entry_id] = runtime
     try:
+        runtime.arrivals = Arrivals(hass, runtime)
+        await runtime.arrivals.load()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
         runtimes.pop(entry.entry_id, None)
+        if runtime.arrivals:
+            await runtime.arrivals.close()
         async with server_lock:
             await manager.async_shutdown()
             server.unregister(entry.entry_id)
@@ -416,6 +469,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     async def _on_stop(_event: Any) -> None:
+        if runtime.arrivals:
+            await runtime.arrivals.close()
         async with server_lock:
             await server.async_stop()
 
@@ -435,6 +490,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not isinstance(runtime, GatePassRuntime):
         return True
 
+    if runtime.arrivals:
+        await runtime.arrivals.close()
     port = int(runtime.config[CONF_GUEST_PORT])
     server_locks: dict[int, asyncio.Lock] = domain_data.get(DATA_SERVER_LOCKS, {})
     server_lock = server_locks.setdefault(port, asyncio.Lock())
@@ -520,3 +577,10 @@ def _event_data(runtime: GatePassRuntime, **data: Any) -> dict[str, Any]:
         "access_name": runtime.config[CONF_ACCESS_NAME],
         **data,
     }
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove personal preferences when deleting an access point."""
+    from homeassistant.helpers.storage import Store
+
+    await Store(hass, 1, f"gate_pass.arrivals.{entry.entry_id}").async_remove()

@@ -292,7 +292,7 @@ The integration serves its bundled card from the normal Home Assistant web
 server. In **Settings -> Dashboards -> Resources**, add:
 
 ```text
-/gate-pass/gate-pass-card.js?v=0.6.0
+/gate-pass/gate-pass-card.js?v=0.7.0
 ```
 
 Select **JavaScript module** as the resource type. Reload the browser or app,
@@ -324,6 +324,48 @@ setting is `access_point: <config_entry_id>`.
 
 After an update, change the version in the resource URL to the installed
 version and reload the frontend to avoid a cached card bundle.
+
+## Personal gate arrivals
+
+For each access point, an administrator selects **Residents allowed to use
+arrivals** and an **Arrival zone** in the integration options. Both are opt-in.
+Select an opening-only cover or a button with movement and closed contacts.
+Check contact polarities, the zone and the physical safety system before enabling
+any rule. Retire overlapping automations before testing on hardware.
+
+Each resident registers the Companion App with their own Home Assistant account,
+enables background location and adds this dashboard card using the same JS
+resource as the guest card.
+
+```yaml
+type: custom:gate-pass-arrival-card
+```
+
+Choose the phone, optionally require Android Auto, select notification and local
+time preferences, enable and save. Equal start/end means all day. Overnight
+windows work across midnight. Android Auto and push options require the matching
+mobile_app binary sensor and notify entity. Use Reload after changing phones,
+select the new registration and save. This changes only Gate Pass. Revoke lost
+phone sessions separately. The card shows the last attempt, including blocked
+attempts. The event `gate_pass_arrival` contains the entry, user ID and outcome.
+A sent command alone does not confirm physical movement.
+
+Rules require an outside GPS update followed by an inside update within 30
+minutes. HA state updates must be at most two minutes old and accuracy must be
+within 50 m and half the zone radius. Positions close to the boundary do not
+trigger. Restart, loss of GPS or saving a rule requires a new outside report.
+Sparse background updates can miss arrivals. The minimum interval between
+resident attempts at one access point is one minute. Personal cooldowns are
+1–1440 minutes and persist across restarts. A changed target, zone ID or revoked
+permission clears affected settings on reload.
+
+The authenticated `gate_pass.resident_settings` action reads only the caller's
+rules when invoked without fields. Writes require all card fields. Guest link
+permissions are independent. Location reports are client-supplied and can be
+inaccurate or manipulated. Enable only for trusted users. Gate Pass does not
+restrict direct HA control of the underlying device. Never rely on GPS or a
+dashboard as your sole access control.
+
 
 ## Home Assistant actions
 
