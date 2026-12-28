@@ -292,7 +292,7 @@ The integration serves its bundled card from the normal Home Assistant web
 server. In **Settings -> Dashboards -> Resources**, add:
 
 ```text
-/gate-pass/gate-pass-card.js?v=0.7.0
+/gate-pass/gate-pass-card.js?v=0.8.0
 ```
 
 Select **JavaScript module** as the resource type. Reload the browser or app,
@@ -312,6 +312,12 @@ presets:
     max_uses: 1
     start_option: now
 ```
+
+After you create a pass, the card tries to copy the new URL once. Wait for
+**Link copied** before pasting. If the browser denies clipboard access, use
+**Copy link** or select the URL manually. The QR code remains available.
+Clipboard history and device sync may retain this bearer link after the card
+clears it. Avoid shared clipboards and revoke any exposed link.
 
 The visual card editor can change the title, icon, default pass name, defaults,
 and optional quick presets. The `{user}` placeholder is replaced with the name
@@ -340,6 +346,28 @@ resource as the guest card.
 ```yaml
 type: custom:gate-pass-arrival-card
 ```
+
+A single registered phone is suggested for a new rule. Multiple phones require
+an explicit choice. Changing phones leaves activation unchecked. Check the
+Android Auto and notification preferences before saving.
+
+Administrators can add **Additional covers for resident arrivals only** in the
+access point settings. Each configured resident can select any combination of
+these covers and the primary gate. Each cover needs a distinct closed contact
+(on when closed). Add open-limit, obstruction and fault sensors as blockers
+(on blocks). The cover must report closed, position zero when available,
+and the contact and all blockers must agree for at least three seconds.
+Optional primary blockers apply only to resident arrivals. Guest links always
+keep their original single action.
+
+The card requests selected targets concurrently. A blocked target does not
+prevent another one from opening. Additional covers receive one `cover.open_cover`
+request each with no automatic retry or closing action. Command delivery
+does not confirm movement. Remove obsolete rules before reassigning hardware.
+The `gate_pass_arrival` event contains per-target `results`. When calling
+`gate_pass.resident_settings`, use the returned `targets` mapping to choose
+a nonempty list of IDs. Omitting the list on a new rule selects only the
+primary action. Existing single-target rules remain supported.
 
 Choose the phone, optionally require Android Auto, select notification and local
 time preferences, enable and save. Equal start/end means all day. Overnight

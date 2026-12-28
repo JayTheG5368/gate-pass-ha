@@ -41,7 +41,7 @@ const TEXT = {
     noPasses: 'Keine aktiven Zugänge', expires: 'Läuft ab in', starts: 'Startet in', used: 'genutzt',
     revoke: 'Zugang widerrufen', revokeAll: 'Alle widerrufen', refresh: 'Aktualisieren',
     created: 'Zugang erstellt', copy: 'Link kopieren', share: 'Teilen', close: 'Schließen',
-    copied: 'Link kopiert', shareFallback: 'Teilen nicht verfügbar - Link kopiert',
+    copied: 'Link kopiert', copyHint: 'Bitte „Link kopieren“ antippen oder den Link manuell auswählen.', shareFallback: 'Teilen nicht verfügbar - Link kopiert',
     qrAlt: 'QR-Code für den Gastzugang', invalidStart: 'Ungültiger Startzeitpunkt.',
     secretHint: 'Der vollständige Link wird nur jetzt angezeigt.',
     loadError: 'Gate-Pass-Daten konnten nicht geladen werden.',
@@ -90,7 +90,7 @@ const TEXT = {
     cancel: 'Cancel', submit: 'Create link', noPasses: 'No active passes',
     expires: 'Expires in', starts: 'Starts in', used: 'used', revoke: 'Revoke pass', revokeAll: 'Revoke all',
     refresh: 'Refresh', created: 'Pass created', copy: 'Copy link', share: 'Share',
-    close: 'Close', copied: 'Link copied', shareFallback: 'Sharing unavailable - link copied',
+    close: 'Close', copied: 'Link copied', copyHint: 'Tap “Copy link” or select the link manually.', shareFallback: 'Sharing unavailable - link copied',
     qrAlt: 'QR code for guest access', invalidStart: 'Invalid start date and time.',
     secretHint: 'The complete link is only displayed now.',
     loadError: 'Gate Pass data could not be loaded.', createError: 'Pass could not be created.',
@@ -366,7 +366,10 @@ class GatePassCard extends LitElement {
 
   async _createPass(event) {
     event.preventDefault();
+    if (this._loading) return;
     const form = new FormData(event.currentTarget);
+    const accessPoint = this._selectedAccessPoint;
+    const owner = this._hass.user?.id;
     this._loading = true;
     this._error = '';
     try {
@@ -381,12 +384,21 @@ class GatePassCard extends LitElement {
         type: 'call_service', domain: 'gate_pass', service: 'create_pass', return_response: true,
         service_data: this._serviceData(serviceData),
       });
+      if (accessPoint !== this._selectedAccessPoint || owner !== this._hass.user?.id) return;
       this._newPass = result?.response || null;
-      this._qrDataUrl = this._newPass?.guest_url
-        ? await QRCode.toDataURL(this._newPass.guest_url, {
+      this._qrDataUrl = '';
+      const url = this._newPass?.guest_url;
+      if (url) {
+        // Start the clipboard request before generating the QR code. A permission
+        // prompt must never hold up the result, refresh or expiry timer.
+        void this._copy(url, this._text.copied, true);
+        QRCode.toDataURL(url, {
           width: 260, margin: 1, errorCorrectionLevel: 'M',
           color: { dark: '#111816', light: '#ffffff' },
-        }) : '';
+        }).then(image => {
+          if (this._newPass?.guest_url === url) this._qrDataUrl = image;
+        }).catch(() => { /* The URL remains usable without the QR code. */ });
+      }
       this._showForm = false;
       this._startOption = 'now';
       this._customStart = '';
@@ -504,22 +516,35 @@ class GatePassCard extends LitElement {
   }
 
   _closeResult() {
+    this._copyAttempt = null;
+    this._notice = '';
     this._newPass = null;
     this._qrDataUrl = '';
     if (this._clearTimer) clearTimeout(this._clearTimer);
     this._clearTimer = null;
   }
 
-  async _copy(url, notice = this._text.copied) {
+  async _copy(url, notice = this._text.copied, automatic = false) {
+    const attempt = Symbol();
+    this._copyAttempt = attempt;
+    let copied = false;
     try {
       await navigator.clipboard.writeText(url);
-    } catch (_) {
-      const input = this.renderRoot.querySelector('.result-url');
-      input?.select();
-      document.execCommand('copy');
+      copied = true;
+    } catch {
+      if (!automatic && this._copyAttempt === attempt && this._newPass?.guest_url === url) {
+        const input = this.renderRoot?.querySelector('.result-url');
+        if (input?.value === url) {
+          input.select();
+          try { copied = document.execCommand('copy'); } catch { /* Leave selected. */ }
+        }
+      }
     }
-    this._notice = notice;
-    setTimeout(() => { this._notice = ''; }, 1800);
+    if (this._copyAttempt !== attempt || this._newPass?.guest_url !== url) return;
+    this._notice = copied ? notice : this._text.copyHint;
+    if (copied) setTimeout(() => {
+      if (this._copyAttempt === attempt) this._notice = '';
+    }, 2500);
   }
 
   async _share(url) {
@@ -675,7 +700,7 @@ class GatePassCard extends LitElement {
         ` : ''}
 
         ${this._error ? html`<div class="banner error">${this._error}</div>` : ''}
-        ${this._notice ? html`<div class="banner notice">${this._notice}</div>` : ''}
+        ${this._notice ? html`<div role="status" class="banner notice">${this._notice}</div>` : ''}
         ${this._showForm ? this._renderForm(t) : ''}
         ${this._newPass ? this._renderResult(t) : ''}
 
@@ -744,9 +769,9 @@ class GatePassCard extends LitElement {
         ${activeLimitHint ? html`<p class="capacity-hint">${activeLimitHint}</p>` : ''}
         <label><span>${t.label}</span><input name="label" maxlength="80" .value=${this._draftLabel ?? this._defaultLabel()} @input=${(event) => { this._draftLabel = event.currentTarget.value; }} placeholder=${t.labelPlaceholder} required></label>
         <div class="form-grid">
-          <label><span>${t.duration}</span><select name="duration_hours" .value=${String(configuredDuration)} @change=${(event) => { this._draftDuration = Number(event.currentTarget.value); }} required>${durations.map(([value, label]) => html`<option value=${String(value)}>${label}</option>`)}</select></label>
-          <label><span>${t.uses}</span><select name="max_uses" .value=${String(configuredUses)} @change=${(event) => { this._draftUses = Number(event.currentTarget.value); }} aria-description=${t.unlimited} required>${uses.map(([value, label]) => html`<option value=${String(value)}>${label}</option>`)}</select></label>
-          <label class="full-width"><span>${t.validFrom}</span><select name="start_option" .value=${this._startOption} @change=${this._startOptionChanged} required>${startOptions.map(([value, label]) => html`<option value=${value}>${label}</option>`)}</select></label>
+          <label><span>${t.duration}</span><select name="duration_hours" .value=${String(configuredDuration)} @change=${(event) => { this._draftDuration = Number(event.currentTarget.value); }} required>${durations.map(([value, label]) => html`<option value=${String(value)} .selected=${value === configuredDuration}>${label}</option>`)}</select></label>
+          <label><span>${t.uses}</span><select name="max_uses" .value=${String(configuredUses)} @change=${(event) => { this._draftUses = Number(event.currentTarget.value); }} aria-description=${t.unlimited} required>${uses.map(([value, label]) => html`<option value=${String(value)} .selected=${value === configuredUses}>${label}</option>`)}</select></label>
+          <label class="full-width"><span>${t.validFrom}</span><select name="start_option" .value=${this._startOption} @change=${this._startOptionChanged} required>${startOptions.map(([value, label]) => html`<option value=${value} .selected=${value === this._startOption}>${label}</option>`)}</select></label>
           ${this._startOption === 'custom' ? html`<label class="full-width"><span>${t.customStart}</span><input name="valid_from" type="datetime-local" min=${this._localDateTimeValue(new Date())} .value=${this._customStart} @change=${(event) => { this._customStart = event.currentTarget.value; }} required></label>` : ''}
         </div>
         <div class="form-actions"><ha-button variant="neutral" appearance="filled" type="button" @click=${this._cancelForm}>${t.cancel}</ha-button><ha-button appearance="accent" type="submit" .disabled=${this._loading}>${t.submit}</ha-button></div>
@@ -1096,12 +1121,20 @@ class GatePassArrivalCard extends LitElement {
   }
 
   get de() { return this._hass?.language?.startsWith('de'); }
+  targetName(key) {
+    return this.point?.targets?.[key] || this.point?.name || key;
+  }
+
   get point() { return this.points?.find(p => p.config_entry_id === this.selected); }
 
   select(id) {
     this.selected = id;
     this.message = '';
-    this.draft = {phone:'',enabled:false,android_auto:false,notify:false,start:'00:00',end:'00:00',cooldown:10,...this.point?.rule};
+    const saved = this.point?.rule || {};
+    const only = this.point?.devices?.length === 1 && !saved.phone ? this.point.devices[0] : null;
+    this.draft = {targets:['primary'],phone:'',enabled:false,android_auto:false,notify:false,start:'00:00',end:'00:00',cooldown:10,...saved};
+    if (only) this.draft = {...this.draft,phone:only.id,enabled:false,android_auto:only.auto,notify:only.notify};
+    if (!this.point?.devices?.some(item=>item.id===this.draft.phone)) this.draft.enabled=false;
   }
 
   async request(data = {}) {
@@ -1123,8 +1156,12 @@ class GatePassArrivalCard extends LitElement {
 
   save(event) {
     event.preventDefault();
-    const {phone,enabled,android_auto,notify,start,end,cooldown} = this.draft;
-    return this.request({config_entry_id:this.selected,phone,enabled,android_auto,notify,start,end,cooldown:Number(cooldown)});
+    const {phone,enabled,android_auto,notify,start,end,cooldown,targets} = this.draft;
+    const multi = Object.keys(this.point?.targets || {}).length > 1;
+    if (multi && (!targets.length || !targets.every(key=>Object.hasOwn(this.point.targets, key)))) return;
+    const chosen = targets.map(key=>this.targetName(key)).join(', ');
+    if (enabled && !window.confirm(this.de ? 'Bei Ankunft automatisch öffnen? ' + chosen : 'Open on arrival? ' + chosen)) return;
+    return this.request({config_entry_id:this.selected,phone,enabled,android_auto,notify,start,end,cooldown:Number(cooldown),...(multi ? {targets} : {})});
   }
 
   render() {
@@ -1134,25 +1171,30 @@ class GatePassArrivalCard extends LitElement {
     const check = (key,title,available=true) => html`<label class="row"><input type="checkbox" .checked=${d[key]} ?disabled=${!available && !d[key]} @change=${e=>set(key,e.target.checked)}>${title}</label>`;
     return html`<ha-card .header=${de?'Meine Torautomatik':'My gate arrivals'}>
       <div class="card-content">
+        <strong>${this._hass?.user?.name}</strong>
         ${p ? html`<form @submit=${this.save}><fieldset ?disabled=${this.busy}>
           <label>${de?'Zugangspunkt':'Access point'}
             <select @change=${e=>this.select(e.target.value)}>${this.points.map(item=>html`<option value=${item.config_entry_id} .selected=${item===p}>${item.name}</option>`)}</select>
           </label>
-          <small>${de?'Zone':'Zone'} · ${p.zone}</small>
-          ${check('enabled',de?'Beim Ankommen öffnen':'Open on arrival')}
-          <label>Smartphone<select @change=${e=>set('phone',e.target.value)}>
+          ${Object.keys(p.targets || {}).length > 1 ? html`<strong>${de?'Bei Ankunft öffnen':'Open on arrival'}</strong>
+            <div class="targets">${Object.keys(p.targets).map(key=>html`<label class="row"><input type="checkbox" .checked=${d.targets.includes(key)}
+              @change=${e=>set('targets',e.target.checked?[...d.targets,key]:d.targets.filter(k=>k!==key))}>${this.targetName(key)}</label>`)}</div>
+            <small>${!d.targets.length ? (de?'Mindestens ein Tor auswählen.':'Select at least one gate.') : (de?'Die Tore öffnen unabhängig voneinander. Ist ein Tor blockiert, können die anderen trotzdem öffnen.':'Selected gates open independently. If one is blocked, the others can still open.')}</small>` : ''}
+          <small>${de?'Zone':'Zone'} · ${this._hass?.states?.[p.zone]?.attributes?.friendly_name || p.zone}</small>
+          <label>Smartphone<select @change=${e=>{const next=p.devices.find(item=>item.id===e.target.value);this.draft={...d,phone:e.target.value,enabled:false,android_auto:!!next?.auto,notify:!!next?.notify}}}>
             <option value="" .selected=${!device}>${de?'Handy auswählen':'Select phone'}</option>
             ${p.devices.map(item=>html`<option value=${item.id} .selected=${device===item}>${item.name} · ${item.id.slice(-5)}</option>`)}
           </select></label>
           ${!device ? html`<small>${de?'Companion-App mit eigenem Konto anmelden und Standort freigeben.':'Sign into Companion with your account and allow location access.'}</small>` : ''}
+          ${check('enabled',de?'Beim Ankommen öffnen':'Open on arrival',!!device)}
           ${check('android_auto',de?'Nur mit Android Auto':'Require Android Auto',!!device?.auto)}
           ${check('notify',de?'Handy benachrichtigen':'Notify phone',!!device?.notify)}
           <div class="row">${['start','end'].map((key,i)=>html`<label>${(de?['Von','Bis']:['From','Until'])[i]}<input required type="time" .value=${d[key]} @change=${e=>set(key,e.target.value)}></label>`)}</div>
           <small>${de?'Gleiche Zeiten gelten ganztägig.':'Equal times mean all day.'}</small>
           <label>${de?'Sperrzeit (Minuten)':'Cooldown (minutes)'}<input type="number" min="1" max="1440" required .value=${String(d.cooldown)} @change=${e=>set('cooldown',e.target.value)}></label>
           ${p.last_attempt?html`<small>${de?'Letzter Versuch':'Last attempt'} · ${new Date(p.last_attempt*1000).toLocaleString()}</small>`:''}
-          <button ?disabled=${d.enabled && (!device || (d.android_auto&&!device.auto) || (d.notify&&!device.notify))}>${de?'Speichern':'Save'}</button>
-        </fieldset></form>` : this.busy ? '…' : de?'Kein Zugang freigegeben.':'No access granted.'}
+          <button type="submit" ?disabled=${!d.targets.length || (d.enabled && (!device || (d.android_auto&&!device.auto) || (d.notify&&!device.notify)))}>${de?'Speichern':'Save'}</button>
+        </fieldset></form>` : this.busy ? '…' : de?'Dieses Konto hat keine persönliche Torautomatik. Bitte mit dem eigenen Bewohnerkonto anmelden.':'No access granted.'}
         <div role="status">${this.message}</div>
         <button class="reload" ?disabled=${this.busy} @click=${()=>this.request()}>${de?'Neu laden':'Reload'}</button>
       </div></ha-card>`;
@@ -1160,7 +1202,11 @@ class GatePassArrivalCard extends LitElement {
 
   static styles = css`
     fieldset,label { display:grid; gap:8px; border:0; margin:0; padding:0; min-width:0 }
-    fieldset { gap:16px }
+    .targets {display:flex; gap:12px;flex-wrap:wrap}
+    .targets label {gap:6px; font-size:14px}
+    fieldset { gap:14px; margin-top:12px }
+    strong { display:block; margin-bottom:8px }
+    button[type=submit] {background:var(--primary-color);color:var(--text-primary-color)}
     small { color:var(--secondary-text-color) }
     .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
     .row label { flex:1 }

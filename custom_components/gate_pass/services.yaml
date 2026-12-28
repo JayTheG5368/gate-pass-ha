@@ -81,6 +81,9 @@ resident_settings:
       selector:
         config_entry:
           integration: gate_pass
+    targets:
+      selector:
+        object:
     phone:
       selector:
         text:

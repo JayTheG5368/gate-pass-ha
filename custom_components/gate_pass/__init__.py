@@ -334,6 +334,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 {},
                 {
                     vol.Required(ATTR_CONFIG_ENTRY_ID): str,
+                    vol.Optional("targets"): vol.All([str], vol.Length(min=1)),
                     vol.Required("phone"): str,
                     vol.Required("enabled"): bool,
                     vol.Required("android_auto"): bool,

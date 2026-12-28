@@ -267,6 +267,16 @@ def _schema(
                 )
             ),
             vol.Optional(
+                "arrival_covers", default=current.get("arrival_covers", [])
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="cover", multiple=True)
+            ),
+            vol.Optional(
+                "arrival_blockers", default=current.get("arrival_blockers", [])
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="binary_sensor", multiple=True)
+            ),
+            vol.Optional(
                 "arrival_zone",
                 description={"suggested_value": current.get("arrival_zone")},
             ): selector.EntitySelector(selector.EntitySelectorConfig(domain="zone")),
@@ -480,6 +490,15 @@ def _validate(user_input: dict[str, Any]) -> dict[str, Any]:
     """Normalize and validate submitted configuration."""
     result = dict(user_input)
     result.setdefault("arrival_zone", "")
+    result.setdefault("arrival_covers", [])
+    result.setdefault("arrival_blockers", [])
+    covers = result["arrival_covers"]
+    if (
+        len(covers) != len(set(covers))
+        or result[CONF_ENTITY_ID] in covers
+        or any(not entity.startswith("cover.") for entity in covers)
+    ):
+        raise vol.Invalid("invalid_arrival")
     result.setdefault("resident_user_ids", [])
     result[CONF_ACCESS_NAME] = str(result[CONF_ACCESS_NAME]).strip()
     result[CONF_ACTION_LABEL] = str(result[CONF_ACTION_LABEL]).strip()
@@ -559,6 +578,8 @@ def _set_flow_error(errors: dict[str, str], err: vol.Invalid) -> None:
         errors[CONF_NOTIFICATION_SERVICES] = "invalid_notification_service"
     elif reason == "invalid_notification_events":
         errors[CONF_NOTIFICATION_EVENTS] = "invalid_notification_events"
+    elif reason == "invalid_arrival":
+        errors["base"] = reason
     elif reason == "invalid_service":
         errors[CONF_SERVICE] = "invalid_service"
     elif reason == "domain_mismatch":
@@ -624,16 +645,66 @@ class _FeedbackFlowMixin:
             except vol.Invalid as err:
                 errors[str(err.path[0]) if err.path else "base"] = err.msg
             else:
-                return self.async_create_entry(
-                    title="" if self._is_options else pending[CONF_ACCESS_NAME],
-                    data={**pending, **feedback},
-                )
+                self._arrival_data = {**pending, **feedback, "arrival_guards": {}}
+                return await self.async_step_arrival_cover()
 
         return self.async_show_form(
             step_id="feedback",
             data_schema=_feedback_schema(self.hass, current),
             errors=errors,
-            last_step=True,
+            last_step=not pending.get("arrival_covers"),
+        )
+
+    async def async_step_arrival_cover(self, user_input=None):
+        """Collect a contact and any blocking inputs for each additional cover."""
+        data = self._arrival_data
+        guards = data["arrival_guards"]
+        covers = data["arrival_covers"]
+        errors = {}
+        if user_input is not None:
+            entity = covers[len(guards)]
+            contact = user_input["closed_sensor"]
+            if (
+                not user_input["name"].strip()
+                or contact in user_input.get("blockers", [])
+                or contact == data.get(CONF_CLOSED_ENTITY_ID)
+                or any(contact == other["closed_sensor"] for other in guards.values())
+            ):
+                errors["base"] = "invalid_arrival_cover"
+            else:
+                guards[entity] = {**user_input, "name": user_input["name"].strip()}
+        if len(guards) == len(covers):
+            return self.async_create_entry(
+                title="" if self._is_options else data[CONF_ACCESS_NAME], data=data
+            )
+        entity = covers[len(guards)]
+        previous = getattr(self, "_previous_guards", {}).get(entity, {})
+        current = user_input if errors else previous
+        return self.async_show_form(
+            step_id="arrival_cover",
+            description_placeholders={"cover": entity},
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "name", default=current.get("name", entity)
+                    ): selector.TextSelector(),
+                    vol.Required(
+                        "closed_sensor",
+                        description={"suggested_value": current.get("closed_sensor")},
+                    ): selector.EntitySelector(
+                        selector.EntitySelectorConfig(domain="binary_sensor")
+                    ),
+                    vol.Optional(
+                        "blockers", default=current.get("blockers", [])
+                    ): selector.EntitySelector(
+                        selector.EntitySelectorConfig(
+                            domain="binary_sensor", multiple=True
+                        )
+                    ),
+                }
+            ),
+            errors=errors,
+            last_step=len(guards) + 1 == len(covers),
         )
 
 
@@ -721,6 +792,7 @@ class GatePassOptionsFlow(_FeedbackFlowMixin, OptionsFlow):
         """Update options and reload the integration."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
+        self._previous_guards = current.get("arrival_guards", {})
         self._feedback_current = {
             key: current[key] for key in FEEDBACK_KEYS if key in current
         }
