@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 (2026-12-28)
+
+- Configure additional resident-only covers and their contacts in Home Assistant. Residents can select multiple targets for simultaneous arrival requests. Guest actions remain separate.
+- Suggest a single owned Companion registration and require confirmation when enabling an arrival rule.
+- Copy a newly created guest URL once, show success only after the clipboard write succeeds and keep manual copy and QR sharing available (#45).
+- Respect the configured validity and use limits on first render.
+- Update the dashboard resource to `/gate-pass/gate-pass-card.js?v=0.8.0` and reload the frontend after upgrading.
+
 ## 0.7.0 (2026-12-25)
 
 - Add opt-in personal arrival rules and a German/English dashboard card.

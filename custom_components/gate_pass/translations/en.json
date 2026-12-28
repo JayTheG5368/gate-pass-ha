@@ -23,7 +23,9 @@
           "notification_services": "Notification devices (optional)",
           "notification_events": "Notification events (optional)",
           "default_duration_hours": "Default validity (hours)",
-          "default_max_uses": "Default use limit (0 = unlimited)"
+          "default_max_uses": "Default use limit (0 = unlimited)",
+          "arrival_covers": "Additional covers for resident arrivals only",
+          "arrival_blockers": "Primary arrival blockers (on blocks opening)"
         },
         "data_description": {
           "guest_port": "Access points may share one port and public URL, or use separate ports and URLs.",
@@ -74,6 +76,15 @@
         "data_description": {
           "service": "Only actions matching the selected entity domain are offered."
         }
+      },
+      "arrival_cover": {
+        "title": "Configure arrival cover",
+        "description": "For {cover}, the closed contact must be on and every blocker off. Consider including the open limit, obstruction and fault sensors.",
+        "data": {
+          "name": "Display name",
+          "closed_sensor": "Closed contact (on)",
+          "blockers": "Blocking sensors (on)"
+        }
       }
     },
     "error": {
@@ -93,7 +104,8 @@
       "feedback_movement_required": "Select a movement sensor, or clear all sensors and select movement-only confirmation to disable feedback.",
       "invalid_max_active_passes": "Enter a whole number between 1 and 10000 for the access-point link limit.",
       "invalid_creator_max_active_passes": "Enter a whole number between 1 and 10000 for the per-creator link limit.",
-      "invalid_config": "Check the submitted values."
+      "invalid_config": "Check the submitted values.",
+      "invalid_arrival_cover": "Enter a name and a distinct closed contact. The contact cannot also be a blocker."
     }
   },
   "options": {
@@ -119,7 +131,9 @@
           "notification_services": "Notification devices (optional)",
           "notification_events": "Notification events (optional)",
           "default_duration_hours": "Default validity (hours)",
-          "default_max_uses": "Default use limit (0 = unlimited)"
+          "default_max_uses": "Default use limit (0 = unlimited)",
+          "arrival_covers": "Additional covers for resident arrivals only",
+          "arrival_blockers": "Primary arrival blockers (on blocks opening)"
         },
         "data_description": {
           "guest_port": "Access points may share one port and public URL, or use separate ports and URLs.",
@@ -170,6 +184,15 @@
         "data_description": {
           "service": "Only actions matching the selected entity domain are offered."
         }
+      },
+      "arrival_cover": {
+        "title": "Configure arrival cover",
+        "description": "For {cover}, the closed contact must be on and every blocker off. Consider including the open limit, obstruction and fault sensors.",
+        "data": {
+          "name": "Display name",
+          "closed_sensor": "Closed contact (on)",
+          "blockers": "Blocking sensors (on)"
+        }
       }
     },
     "error": {
@@ -189,7 +212,8 @@
       "feedback_movement_required": "Select a movement sensor, or clear all sensors and select movement-only confirmation to disable feedback.",
       "invalid_max_active_passes": "Enter a whole number between 1 and 10000 for the access-point link limit.",
       "invalid_creator_max_active_passes": "Enter a whole number between 1 and 10000 for the per-creator link limit.",
-      "invalid_config": "Check the submitted values."
+      "invalid_config": "Check the submitted values.",
+      "invalid_arrival_cover": "Enter a name and a distinct closed contact. The contact cannot also be a blocker."
     }
   },
   "exceptions": {
@@ -203,7 +227,7 @@
   "services": {
     "resident_settings": {
       "name": "My arrival settings",
-      "description": "Omit all fields to read your rules. Supply every field to save.",
+      "description": "Omit all fields to read your rules. Targets are optional when saving.",
       "fields": {
         "config_entry_id": {
           "name": "Access point"
@@ -228,6 +252,10 @@
         },
         "cooldown": {
           "name": "Cooldown (minutes)"
+        },
+        "targets": {
+          "name": "Selected arrival targets",
+          "description": "List of permitted IDs returned by resident_settings."
         }
       }
     },
@@ -239,45 +267,91 @@
       "name": "Create pass",
       "description": "Creates a temporary guest link with an optional use limit.",
       "fields": {
-        "config_entry_id": {"name": "Access point", "description": "Target access point. Optional when only one is configured."},
-        "label": {"name": "Label", "description": "Name of the guest or purpose of the pass."},
-        "duration_hours": {"name": "Validity", "description": "Number of hours for which the pass remains valid."},
-        "max_uses": {"name": "Maximum uses", "description": "Set to 0 for unlimited uses until expiry."},
-        "valid_from": {"name": "Valid from", "description": "Optional date and time from which the pass can be used."}
+        "config_entry_id": {
+          "name": "Access point",
+          "description": "Target access point. Optional when only one is configured."
+        },
+        "label": {
+          "name": "Label",
+          "description": "Name of the guest or purpose of the pass."
+        },
+        "duration_hours": {
+          "name": "Validity",
+          "description": "Number of hours for which the pass remains valid."
+        },
+        "max_uses": {
+          "name": "Maximum uses",
+          "description": "Set to 0 for unlimited uses until expiry."
+        },
+        "valid_from": {
+          "name": "Valid from",
+          "description": "Optional date and time from which the pass can be used."
+        }
       }
     },
     "list_passes": {
       "name": "List active passes",
       "description": "Returns all currently active passes.",
-      "fields": {"config_entry_id": {"name": "Access point", "description": "Target access point."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Access point",
+          "description": "Target access point."
+        }
+      }
     },
     "list_activity": {
       "name": "List activity",
       "description": "Returns the persistent activity history without guest secrets or network identifiers.",
-      "fields": {"config_entry_id": {"name": "Access point", "description": "Target access point."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Access point",
+          "description": "Target access point."
+        }
+      }
     },
     "export_activity": {
       "name": "Export activity",
       "description": "Returns the selected access point activity as a privacy-conscious CSV file.",
-      "fields": {"config_entry_id": {"name": "Access point", "description": "Target access point."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Access point",
+          "description": "Target access point."
+        }
+      }
     },
     "clear_activity": {
       "name": "Clear activity",
       "description": "Permanently removes all stored Gate Pass activity records.",
-      "fields": {"config_entry_id": {"name": "Access point", "description": "Target access point."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Access point",
+          "description": "Target access point."
+        }
+      }
     },
     "revoke_pass": {
       "name": "Revoke pass",
       "description": "Immediately revokes one pass.",
       "fields": {
-        "config_entry_id": {"name": "Access point", "description": "Target access point."},
-        "pass_id": {"name": "Pass ID", "description": "ID of the pass to revoke."}
+        "config_entry_id": {
+          "name": "Access point",
+          "description": "Target access point."
+        },
+        "pass_id": {
+          "name": "Pass ID",
+          "description": "ID of the pass to revoke."
+        }
       }
     },
     "revoke_all": {
       "name": "Revoke all passes",
       "description": "Immediately revokes all active passes for one access point.",
-      "fields": {"config_entry_id": {"name": "Access point", "description": "Target access point."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Access point",
+          "description": "Target access point."
+        }
+      }
     }
   }
 }

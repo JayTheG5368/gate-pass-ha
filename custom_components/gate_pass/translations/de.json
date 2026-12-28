@@ -23,7 +23,9 @@
           "notification_services": "Benachrichtigungsgeräte (optional)",
           "notification_events": "Benachrichtigungsereignisse (optional)",
           "default_duration_hours": "Standard-Gültigkeit (Stunden)",
-          "default_max_uses": "Standard-Nutzungslimit (0 = unbegrenzt)"
+          "default_max_uses": "Standard-Nutzungslimit (0 = unbegrenzt)",
+          "arrival_covers": "Zusätzliche Tore bei Ankunft (nur Bewohner)",
+          "arrival_blockers": "Sperrsensoren des Haupttors bei Ankunft (Ein sperrt)"
         },
         "data_description": {
           "guest_port": "Zugangspunkte können Port und öffentliche URL teilen oder getrennte Ports und URLs verwenden.",
@@ -74,6 +76,15 @@
         "data_description": {
           "service": "Es werden nur Aktionen angeboten, die zur Domain der ausgewählten Entity passen."
         }
+      },
+      "arrival_cover": {
+        "title": "Tor für Ankunft einrichten",
+        "description": "Für {cover} muss der geschlossene Endschalter Ein und alle Sperrsensoren Aus melden. Wähle als Sperrsensoren z. B. die offene Endlage, die Lichtschranke und den Störkontakt.",
+        "data": {
+          "name": "Anzeigename",
+          "closed_sensor": "Endschalter geschlossen (Ein)",
+          "blockers": "Sperrsensoren (Ein)"
+        }
       }
     },
     "error": {
@@ -93,7 +104,8 @@
       "feedback_movement_required": "Wähle einen Bewegungssensor oder entferne alle Sensoren und wähle reine Bewegungsbestätigung, um die Prüfung zu deaktivieren.",
       "invalid_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit des Zugangspunkts ein.",
       "invalid_creator_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit je Ersteller ein.",
-      "invalid_config": "Prüfe die eingegebenen Werte."
+      "invalid_config": "Prüfe die eingegebenen Werte.",
+      "invalid_arrival_cover": "Namen und eindeutigen Endschalter angeben. Der Endschalter darf kein Sperrsensor sein."
     }
   },
   "options": {
@@ -119,7 +131,9 @@
           "notification_services": "Benachrichtigungsgeräte (optional)",
           "notification_events": "Benachrichtigungsereignisse (optional)",
           "default_duration_hours": "Standard-Gültigkeit (Stunden)",
-          "default_max_uses": "Standard-Nutzungslimit (0 = unbegrenzt)"
+          "default_max_uses": "Standard-Nutzungslimit (0 = unbegrenzt)",
+          "arrival_covers": "Zusätzliche Tore bei Ankunft (nur Bewohner)",
+          "arrival_blockers": "Sperrsensoren des Haupttors bei Ankunft (Ein sperrt)"
         },
         "data_description": {
           "guest_port": "Zugangspunkte können Port und öffentliche URL teilen oder getrennte Ports und URLs verwenden.",
@@ -170,6 +184,15 @@
         "data_description": {
           "service": "Es werden nur Aktionen angeboten, die zur Domain der ausgewählten Entity passen."
         }
+      },
+      "arrival_cover": {
+        "title": "Tor für Ankunft einrichten",
+        "description": "Für {cover} muss der geschlossene Endschalter Ein und alle Sperrsensoren Aus melden. Wähle als Sperrsensoren z. B. die offene Endlage, die Lichtschranke und den Störkontakt.",
+        "data": {
+          "name": "Anzeigename",
+          "closed_sensor": "Endschalter geschlossen (Ein)",
+          "blockers": "Sperrsensoren (Ein)"
+        }
       }
     },
     "error": {
@@ -189,7 +212,8 @@
       "feedback_movement_required": "Wähle einen Bewegungssensor oder entferne alle Sensoren und wähle reine Bewegungsbestätigung, um die Prüfung zu deaktivieren.",
       "invalid_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit des Zugangspunkts ein.",
       "invalid_creator_max_active_passes": "Gib eine ganze Zahl zwischen 1 und 10000 für das Link-Limit je Ersteller ein.",
-      "invalid_config": "Prüfe die eingegebenen Werte."
+      "invalid_config": "Prüfe die eingegebenen Werte.",
+      "invalid_arrival_cover": "Namen und eindeutigen Endschalter angeben. Der Endschalter darf kein Sperrsensor sein."
     }
   },
   "exceptions": {
@@ -203,7 +227,7 @@
   "services": {
     "resident_settings": {
       "name": "Meine Torautomatik",
-      "description": "Ohne Angaben eigene Regeln laden. Zum Speichern alle Felder angeben.",
+      "description": "Ohne Felder eigene Regeln lesen. Beim Speichern sind die Ziele optional.",
       "fields": {
         "config_entry_id": {
           "name": "Zugangspunkt"
@@ -228,6 +252,10 @@
         },
         "cooldown": {
           "name": "Sperrzeit (Minuten)"
+        },
+        "targets": {
+          "name": "Ausgewählte Ankunftsziele",
+          "description": "Liste der freigegebenen IDs aus resident_settings."
         }
       }
     },
@@ -239,45 +267,91 @@
       "name": "Zugang erstellen",
       "description": "Erstellt einen zeitlich und optional nach Nutzungen begrenzten Zugangslink.",
       "fields": {
-        "config_entry_id": {"name": "Zugangspunkt", "description": "Ziel-Zugangspunkt. Optional, wenn nur einer konfiguriert ist."},
-        "label": {"name": "Bezeichnung", "description": "Name des Gastes oder Zweck des Zugangs."},
-        "duration_hours": {"name": "Gültigkeit", "description": "Gültigkeitsdauer in Stunden."},
-        "max_uses": {"name": "Maximale Nutzungen", "description": "0 erlaubt unbegrenzt viele Nutzungen bis zum Ablauf."},
-        "valid_from": {"name": "Gültig ab", "description": "Optionaler Zeitpunkt, ab dem der Link verwendet werden kann."}
+        "config_entry_id": {
+          "name": "Zugangspunkt",
+          "description": "Ziel-Zugangspunkt. Optional, wenn nur einer konfiguriert ist."
+        },
+        "label": {
+          "name": "Bezeichnung",
+          "description": "Name des Gastes oder Zweck des Zugangs."
+        },
+        "duration_hours": {
+          "name": "Gültigkeit",
+          "description": "Gültigkeitsdauer in Stunden."
+        },
+        "max_uses": {
+          "name": "Maximale Nutzungen",
+          "description": "0 erlaubt unbegrenzt viele Nutzungen bis zum Ablauf."
+        },
+        "valid_from": {
+          "name": "Gültig ab",
+          "description": "Optionaler Zeitpunkt, ab dem der Link verwendet werden kann."
+        }
       }
     },
     "list_passes": {
       "name": "Aktive Zugänge auflisten",
       "description": "Gibt alle derzeit aktiven Zugänge zurück.",
-      "fields": {"config_entry_id": {"name": "Zugangspunkt", "description": "Ziel-Zugangspunkt."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Zugangspunkt",
+          "description": "Ziel-Zugangspunkt."
+        }
+      }
     },
     "list_activity": {
       "name": "Aktivitäten auflisten",
       "description": "Gibt den gespeicherten Verlauf ohne Link-Geheimnisse oder Netzwerkkennungen zurück.",
-      "fields": {"config_entry_id": {"name": "Zugangspunkt", "description": "Ziel-Zugangspunkt."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Zugangspunkt",
+          "description": "Ziel-Zugangspunkt."
+        }
+      }
     },
     "export_activity": {
       "name": "Aktivitäten exportieren",
       "description": "Gibt den Verlauf des Zugangspunkts als datensparsame CSV-Datei zurück.",
-      "fields": {"config_entry_id": {"name": "Zugangspunkt", "description": "Ziel-Zugangspunkt."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Zugangspunkt",
+          "description": "Ziel-Zugangspunkt."
+        }
+      }
     },
     "clear_activity": {
       "name": "Aktivitäten löschen",
       "description": "Löscht alle gespeicherten Gate-Pass-Aktivitäten dauerhaft.",
-      "fields": {"config_entry_id": {"name": "Zugangspunkt", "description": "Ziel-Zugangspunkt."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Zugangspunkt",
+          "description": "Ziel-Zugangspunkt."
+        }
+      }
     },
     "revoke_pass": {
       "name": "Zugang widerrufen",
       "description": "Sperrt einen einzelnen Zugang sofort.",
       "fields": {
-        "config_entry_id": {"name": "Zugangspunkt", "description": "Ziel-Zugangspunkt."},
-        "pass_id": {"name": "Zugangs-ID", "description": "ID des zu widerrufenden Zugangs."}
+        "config_entry_id": {
+          "name": "Zugangspunkt",
+          "description": "Ziel-Zugangspunkt."
+        },
+        "pass_id": {
+          "name": "Zugangs-ID",
+          "description": "ID des zu widerrufenden Zugangs."
+        }
       }
     },
     "revoke_all": {
       "name": "Alle Zugänge widerrufen",
       "description": "Sperrt alle aktiven Zugänge eines Zugangspunkts sofort.",
-      "fields": {"config_entry_id": {"name": "Zugangspunkt", "description": "Ziel-Zugangspunkt."}}
+      "fields": {
+        "config_entry_id": {
+          "name": "Zugangspunkt",
+          "description": "Ziel-Zugangspunkt."
+        }
+      }
     }
   }
 }

@@ -13,6 +13,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 
+from .arrival_targets import PRIMARY, dispatch, targets, valid_selection
 from .const import CONF_ACCESS_NAME, CONF_ENTITY_ID, CONF_SERVICE
 
 _LOGGER = logging.getLogger(__name__)
@@ -135,7 +136,10 @@ class Arrivals:
         self.last = data.get("last", 0)
         if data.get("target") == self.target:
             self.rules = {
-                uid: r for uid, r in data["rules"].items() if self.allowed(uid)
+                uid: r
+                for uid, r in data["rules"].items()
+                if self.allowed(uid)
+                and valid_selection(self.config, r.get("targets", [PRIMARY]))
             }
         await self.persist()
         for uid in self.rules:
@@ -160,6 +164,7 @@ class Arrivals:
             "config_entry_id": self.runtime.entry_id,
             "name": self.config[CONF_ACCESS_NAME],
             "zone": self.config["arrival_zone"],
+            "targets": targets(self.config),
             "devices": [
                 {
                     "id": key,
@@ -177,6 +182,14 @@ class Arrivals:
         async with self.lock:
             if not self.allowed(uid):
                 raise PermissionError
+            if not valid_selection(self.config, rule.get("targets", [PRIMARY])):
+                raise ValueError("Invalid arrival targets")
+            if "targets" not in rule and self.rules.get(uid, {}).get(
+                "targets", [PRIMARY]
+            ) != [PRIMARY]:
+                raise ValueError(
+                    "Reload the arrival card to confirm the selected targets"
+                )
             device = phones(self.hass, uid).get(rule["phone"])
             if rule["enabled"] and (
                 not device
@@ -272,13 +285,17 @@ class Arrivals:
             await self.persist()
             if self.closed:
                 return
-            outcome = await self.runtime.server.async_arrival(self.runtime.entry_id)
+            selected = rule.get("targets", [PRIMARY])
+            results = await dispatch(self.hass, self.runtime, selected)
+            outcome = next(iter(results.values())) if len(results) == 1 else "multiple"
+            names = targets(self.config)
             self.hass.bus.async_fire(
                 "gate_pass_arrival",
                 {
                     "config_entry_id": self.runtime.entry_id,
                     "user_id": uid,
                     "outcome": outcome,
+                    "results": results,
                 },
             )
             if rule["notify"] and device["notify"]:
@@ -288,7 +305,9 @@ class Arrivals:
                         "send_message",
                         {
                             "entity_id": device["notify"],
-                            "message": f"{self.config[CONF_ACCESS_NAME]} · {outcome}",
+                            "message": "\n".join(
+                                f"{names.get(k, k)} · {v}" for k, v in results.items()
+                            ),
                         },
                         blocking=True,
                     )

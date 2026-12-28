@@ -318,3 +318,24 @@ def test_feedback_translations_cover_every_field_and_validation_reason():
                     "feedback_movement_required",
                 )
             )
+
+
+@pytest.mark.parametrize("options", [True, False])
+async def test_extra_covers_are_private_and_guarded(flow_module, options):
+    flow = make_flow(flow_module, options=options)
+    step = flow.async_step_init if options else flow.async_step_user
+    first = await step(base_config(arrival_covers=["cover.left", "cover.right"]))
+    result = await flow.async_step_feedback(first["data_schema"]({}))
+    assert result["step_id"] == "arrival_cover"
+    for name in ("left", "right"):
+        if name == "right":
+            duplicate = await flow.async_step_arrival_cover(
+                {"name": name, "closed_sensor": "binary_sensor.left"}
+            )
+            assert duplicate["errors"]["base"] == "invalid_arrival_cover"
+        result = await flow.async_step_arrival_cover(
+            {"name": name, "closed_sensor": "binary_sensor." + name}
+        )
+    assert result["type"] == "create_entry"
+    assert result["data"]["entity_id"] == "button.gate"
+    assert len(result["data"]["arrival_guards"]) == 2

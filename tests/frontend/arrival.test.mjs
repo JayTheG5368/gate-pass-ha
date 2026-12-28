@@ -46,3 +46,32 @@ test('late response cannot restore previous user settings',async () => {
   assert.equal(view.points.length,0);
   assert.equal(view.point,undefined);
 });
+
+test('one phone is suggested without enabling, several require a choice', () => {
+  const view=card();
+  const point={config_entry_id:'a',devices:[{id:'one',auto:true,notify:true}]};
+  view.points=[point];
+  view.select('a');
+  assert.equal(view.draft.phone,'one');
+  assert.equal(view.draft.enabled,false);
+  point.devices.push({id:'two'});
+  view.select('a');
+  assert.equal(view.draft.phone,'');
+  point.rule={phone:'lost',enabled:true};
+  view.select('a');
+  assert.equal(view.draft.enabled,false);
+});
+
+test('save only explicitly selected and permitted covers',async () => {
+  const view=card();
+  view.points=[{config_entry_id:'a',devices:[],targets:{primary:'Gate','cover.side':'Side'}}];
+  view.select('a');
+  const sent=[];
+  view.request=async msg=>sent.push(msg);
+  for(const targets of [[],['unknown'],['primary','cover.side']]){
+    view.draft.targets=targets;
+    await view.save({preventDefault(){}});
+  }
+  assert.equal(sent.length,1);
+  assert.deepEqual(sent[0].targets,['primary','cover.side']);
+});

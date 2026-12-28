@@ -215,3 +215,131 @@ async def test_recheck_at_arrival(gate, loss):
         return
     await gate.report(gps(50.002), gps(50))
     gate.open.assert_not_awaited()
+
+
+def add_cover(gate):
+    gate.m.config["arrival_guards"] = {
+        "cover.side": {
+            "name": "Side",
+            "closed_sensor": "binary_sensor.limit",
+            "blockers": ["binary_sensor.beam"],
+        }
+    }
+    gate.m.hass.data = {}
+    for entity, state in [
+        ("cover.side", "closed"),
+        ("binary_sensor.limit", "on"),
+        ("binary_sensor.beam", "off"),
+    ]:
+        gate.states[entity] = NS(
+            state=state,
+            attributes={},
+            last_changed=datetime.fromtimestamp(time.time() - 15, timezone.utc),
+        )
+
+
+@pytest.mark.parametrize(
+    "selection", [["primary"], ["cover.side"], ["primary", "cover.side"]]
+)
+async def test_selected_targets(gate, selection):
+    add_cover(gate)
+    await gate.m.save("me", dict(RULE, targets=selection))
+    assert gate.m.view("me")["targets"] == {"primary": "Gate", "cover.side": "Side"}
+    await gate.report(gps(50.002), gps(50))
+    assert gate.open.await_count == int("primary" in selection)
+    assert gate.m.hass.services.async_call.await_count == int("cover.side" in selection)
+    if "cover.side" in selection:
+        gate.m.hass.services.async_call.assert_awaited_once_with(
+            "cover", "open_cover", {"entity_id": "cover.side"}, blocking=True
+        )
+    event = gate.m.hass.bus.async_fire.call_args.args[1]
+    assert set(event["results"]) == set(selection)
+
+
+async def test_parallel_attempts(gate):
+    add_cover(gate)
+    started = asyncio.Event()
+
+    async def primary(entry_id):
+        await asyncio.wait_for(started.wait(), 1)
+        return "opened"
+
+    async def cover(*args, **kwargs):
+        started.set()
+
+    gate.open.side_effect = primary
+    gate.m.hass.services.async_call.side_effect = cover
+    await gate.m.save("me", dict(RULE, targets=["primary", "cover.side"]))
+    await gate.report(gps(50.002), gps(50))
+    assert gate.m.hass.bus.async_fire.call_args.args[1]["results"] == {
+        "primary": "opened",
+        "cover.side": "command_sent",
+    }
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [[], ["cover.unlisted"], ["primary", "primary"], ["cover.side", "cover.side"]],
+)
+async def test_disallowed_targets(gate, selection):
+    add_cover(gate)
+    with pytest.raises(ValueError):
+        await gate.m.save("me", dict(RULE, targets=selection))
+    assert not gate.m.rules
+
+
+@pytest.mark.parametrize(
+    "entity", ["cover.side", "binary_sensor.limit", "binary_sensor.beam"]
+)
+@pytest.mark.parametrize(
+    "fault", ["unknown", "unavailable", "wrong", "unstable", "restored", "missing"]
+)
+async def test_independent_cover_checks(gate, entity, fault):
+    add_cover(gate)
+    state = gate.states[entity]
+    if fault == "missing":
+        del gate.states[entity]
+    elif fault == "unstable":
+        state.last_changed = datetime.now(timezone.utc)
+    elif fault == "restored":
+        state.attributes["restored"] = True
+    else:
+        state.state = (
+            fault
+            if fault != "wrong"
+            else {"closed": "open", "off": "on", "on": "off"}[state.state]
+        )
+    await gate.m.save("me", dict(RULE, targets=["primary", "cover.side"]))
+    await gate.report(gps(50.002), gps(50))
+    gate.open.assert_awaited_once()
+    gate.m.hass.services.async_call.assert_not_called()
+
+
+async def test_target_removal_and_old_client(gate):
+    add_cover(gate)
+    await gate.m.save("me", dict(RULE, targets=["cover.side"]))
+    with pytest.raises(ValueError):
+        await gate.m.save("me", RULE)
+    gate.m.config["arrival_guards"] = {}
+    await gate.report(gps(50.002), gps(50))
+    gate.open.assert_not_called()
+    gate.m.hass.services.async_call.assert_not_called()
+
+
+async def test_ambiguous_dispatch_not_retried(gate):
+    from custom_components.gate_pass.arrival_targets import dispatch
+
+    add_cover(gate)
+    gate.m.hass.services.async_call.side_effect = TimeoutError()
+    for expected in ["unconfirmed", "busy"]:
+        assert (await dispatch(gate.m.hass, gate.m.runtime, ["cover.side"]))[
+            "cover.side"
+        ] == expected
+    gate.m.hass.services.async_call.assert_awaited_once()
+
+
+async def test_primary_blocked(gate):
+    gate.m.config["arrival_blockers"] = ["binary_sensor.fault"]
+    await gate.m.save("me", RULE)
+    await gate.report(gps(50.002), gps(50))
+    gate.open.assert_not_called()
